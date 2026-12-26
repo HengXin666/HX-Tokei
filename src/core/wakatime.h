@@ -35,5 +35,7 @@ struct WakaStatus {
     bool envKey = false;    // WAKATIME_API_KEY set in this environment
 };
 WakaStatus wakaStatus(const WakaConfig &cfg);
+// heartbeats are sent only with a cli and a key (~/.wakatime.cfg or WAKATIME_API_KEY); why says what is missing
+bool wakaUsable(const WakaStatus &st, QString *why = nullptr);
 
 } // namespace tokei

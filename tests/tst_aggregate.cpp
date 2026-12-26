@@ -56,6 +56,26 @@ private slots:
         QCOMPARE(aiShare(spans), 120.0 / 210.0);
     }
 
+    void topEntriesMixAppsAndSites()
+    {
+        QList<Span> spans{span("code", "", "2026-12-26T09:00:00", "2026-12-26T10:00:00", "编码"),
+                          span("konsole", "", "2026-12-26T10:00:00", "2026-12-26T10:10:00", "AI 协作"),
+                          site("bilibili.com", "video", "2026-12-26T11:00:00", "2026-12-26T11:20:00"),
+                          site("bilibili.com", "live", "2026-12-26T12:00:00", "2026-12-26T12:10:00"),
+                          span("mpv", "", "2026-12-26T13:00:00", "2026-12-26T13:15:00", "视频")};
+        Span hidden = span("keepassxc", "", "2026-12-26T14:00:00", "2026-12-26T14:30:00", "系统");
+        hidden.isPrivate = true;
+        spans << hidden;
+        const RuleSet rules = defaultRules();
+        const QList<Bucket> rows = aboveMinutes(topBuckets(spans, QStringLiteral("entry"), Privacy(), rules.sites()), 15);
+        QCOMPARE(rows.size(), 3); // konsole 10 min and mpv exactly 15 min are cut
+        QCOMPARE(rows[0].key, QStringLiteral("app:code"));
+        QCOMPARE(rows[1].key, QStringLiteral("app:(private)"));
+        QCOMPARE(rows[2].key, QStringLiteral("site:bilibili.com"));
+        QCOMPARE(rows[2].ms, 30 * 60000);
+        QVERIFY(rows[2].label != rows[2].key);
+    }
+
     void sitesTopTenOverFifteenMinutes()
     {
         QList<Span> spans;

@@ -111,6 +111,14 @@ QList<Bucket> topBuckets(const QList<Span> &spans, const QString &by, const Priv
         key = [](const Span &s) { return s.fg.isEmpty() ? s.cls : s.fg; };
     else if (by == QLatin1String("site"))
         key = [](const Span &s) { return s.site; };
+    else if (by == QLatin1String("entry")) // a website when the span has one, otherwise the app
+        key = [](const Span &s) {
+            if (s.isPrivate)
+                return QStringLiteral("app:(private)");
+            if (!s.site.isEmpty())
+                return QStringLiteral("site:") + s.site;
+            return QStringLiteral("app:") + (s.fg.isEmpty() ? s.cls : s.fg);
+        };
     QList<Span> input = spans;
     if (by == QLatin1String("site"))
         input.removeIf([](const Span &s) { return s.site.isEmpty(); });
@@ -118,7 +126,18 @@ QList<Bucket> topBuckets(const QList<Span> &spans, const QString &by, const Priv
     if (by == QLatin1String("site")) {
         for (Bucket &b : rows)
             b.label = privacy.displayName(b.key, sites.displayName(b.key));
+    } else if (by == QLatin1String("entry")) {
+        for (Bucket &b : rows) {
+            const QString k = b.key.mid(b.key.indexOf(QLatin1Char(':')) + 1);
+            b.label = b.key.startsWith(QLatin1String("site:")) ? privacy.displayName(k, sites.displayName(k)) : k;
+        }
     }
+    return rows;
+}
+
+QList<Bucket> aboveMinutes(QList<Bucket> rows, int minMinutes)
+{
+    rows.removeIf([&](const Bucket &b) { return b.ms <= qint64(minMinutes) * 60000; });
     return rows;
 }
 

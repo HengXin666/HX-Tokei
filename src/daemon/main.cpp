@@ -81,8 +81,13 @@ int live(QCoreApplication &app, Engine &engine)
     if (!island.registerOnBus())
         qWarning("hx-tokeid: island provider name taken");
     WakaSender waka(engine.config().waka, false);
-    if (engine.config().waka.enabled)
-        engine.setWaka(&waka);
+    if (engine.config().waka.enabled) {
+        QString why;
+        if (wakaUsable(wakaStatus(engine.config().waka), &why))
+            engine.setWaka(&waka);
+        else
+            qWarning("hx-tokeid: WakaTime heartbeats off: %s", qPrintable(why));
+    }
 
     QObject::connect(&idle, &WaylandIdle::idled, &engine, [&](qint64 last) { engine.onIdle(last, nowMs()); });
     QObject::connect(&idle, &WaylandIdle::resumed, &engine, [&] { engine.onResume(nowMs()); });

@@ -32,6 +32,13 @@ import json,sys
 raw=sys.stdin.read(); d=json.loads(raw)
 assert "V2EX" not in raw and "firefox" not in raw and "konsole" not in raw, raw
 assert {s["name"] for s in d["sites"]}=={"B 站","L 站"}, d'
+run top --json --date 2026-12-26 | python3 -c '
+import json,sys
+d=json.load(sys.stdin)
+assert d["by"]=="entry" and 0<len(d["items"])<=10, d
+assert all(i["minutes"]>=15 for i in d["items"]), d
+keys=[i.get("key","") for i in d["items"]]
+assert "site:bilibili.com" in keys and any(k.startswith("app:") for k in keys), keys'
 run top --by fg --date 2026-12-26 >"$work/top.txt"
 grep -q codex "$work/top.txt"
 run reclassify >"$work/reclassify.txt"

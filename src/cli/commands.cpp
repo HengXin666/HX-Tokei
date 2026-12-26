@@ -22,7 +22,8 @@ void printUsage()
         "  today [--date D] [--json]          today's total by category\n"
         "  week [--json]                       last 7 days, per day and category\n"
         "  range --from D --to D [--json]\n"
-        "  top [--by category|class|title|site|fg] [--n 10] [--date D | --from D --to D] [--json]\n"
+        "  top [--by entry|category|class|title|site|fg] [--min 15] [--n 10] [--date D | --from D --to D] [--json]\n"
+        "                                      entries (apps and websites) over --min minutes\n"
         "  sites [--date D] [--min 15] [--n 10] [--json]   sites above the threshold, B 站 split by page kind\n"
         "  now [--json]                        the open span (asks hx-tokeid)\n"
         "  export --json | --public [--from D --to D]\n"
@@ -65,18 +66,20 @@ int cmdTop(const Context &c)
     const QList<Span> spans = c.load(*p, &error);
     if (!error.isEmpty())
         return fail(error);
-    const QString by = c.opt.value(QStringLiteral("by"), QStringLiteral("category"));
-    static const QStringList kBy{QStringLiteral("category"), QStringLiteral("class"), QStringLiteral("title"),
+    const QString by = c.opt.value(QStringLiteral("by"), QStringLiteral("entry"));
+    static const QStringList kBy{QStringLiteral("entry"), QStringLiteral("category"), QStringLiteral("class"), QStringLiteral("title"),
                                  QStringLiteral("site"), QStringLiteral("fg")};
     if (!kBy.contains(by))
         return fail(QStringLiteral("--by must be one of ") + kBy.join(QLatin1Char('|')));
     const int n = c.opt.value(QStringLiteral("n"), QStringLiteral("10")).toInt();
-    const QList<Bucket> rows = topBuckets(spans, by, c.classifier.privacy(), c.classifier.rules().sites());
+    const int min = c.opt.value(QStringLiteral("min"), QString::number(c.cfg.sitesMinMinutes)).toInt();
+    const QList<Bucket> rows =
+        aboveMinutes(topBuckets(spans, by, c.classifier.privacy(), c.classifier.rules().sites()), min);
     const qint64 total = totalMs(spans);
     if (c.opt.has(QStringLiteral("json")))
         printJson(topJson(rows, by, total, n));
     else
-        print(QStringLiteral("top %1  合计 %2\n\n").arg(by, formatDuration(total)) + barTable(rows, total, n));
+        print(QStringLiteral("top %1 (超过 %2 分)  合计 %3\n\n").arg(by).arg(min).arg(formatDuration(total)) + barTable(rows, total, n));
     return 0;
 }
 

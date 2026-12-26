@@ -2,6 +2,7 @@
 #include "test_util.h"
 #include "wakatime.h"
 
+#include <QTemporaryDir>
 #include <QtTest>
 
 using namespace tokei;
@@ -22,6 +23,33 @@ class WakaTest : public QObject {
     }
 
 private slots:
+    void missingConfigSkipsGracefully()
+    {
+        QTemporaryDir home;
+        QTemporaryDir bin;
+        const QString cli = bin.path() + QStringLiteral("/wakatime-cli");
+        QFile f(cli);
+        QVERIFY(f.open(QIODevice::WriteOnly));
+        f.write("#!/bin/sh\n");
+        f.close();
+        f.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
+        qputenv("WAKATIME_HOME", home.path().toUtf8());
+        qunsetenv("WAKATIME_API_KEY");
+        WakaConfig cfg;
+        cfg.cli = cli;
+        QString why;
+        QVERIFY(!wakaUsable(wakaStatus(cfg), &why));
+        QVERIFY(why.endsWith(QStringLiteral(".wakatime.cfg missing")));
+        QFile c(home.path() + QStringLiteral("/.wakatime.cfg"));
+        QVERIFY(c.open(QIODevice::WriteOnly));
+        c.write("[settings]\napi_key = waka_x\n");
+        c.close();
+        QVERIFY(wakaUsable(wakaStatus(cfg), &why));
+        cfg.cli = bin.path() + QStringLiteral("/nope");
+        QVERIFY(!wakaUsable(wakaStatus(cfg), &why));
+        qunsetenv("WAKATIME_HOME");
+    }
+
     void cadence()
     {
         const Span s = classified("org.kde.konsole", "✳ x", "2026-12-26T10:00:00", "2026-12-26T10:09:00", "claude");

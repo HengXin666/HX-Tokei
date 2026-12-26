@@ -100,4 +100,18 @@ WakaStatus wakaStatus(const WakaConfig &cfg)
     return st;
 }
 
+bool wakaUsable(const WakaStatus &st, QString *why)
+{
+    QString w;
+    if (st.cli.isEmpty())
+        w = QStringLiteral("wakatime-cli not found");
+    else if (!st.envKey && !st.configExists)
+        w = st.configFile + QStringLiteral(" missing");
+    else if (!st.envKey && !st.hasApiKey)
+        w = st.configFile + QStringLiteral(" has no api_key");
+    if (why)
+        *why = w;
+    return w.isEmpty();
+}
+
 } // namespace tokei
