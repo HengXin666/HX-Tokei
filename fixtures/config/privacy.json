@@ -1,0 +1,5 @@
+{
+  "blacklist": {"mode": "private", "domains": ["bank.example.com"], "classes": ["^org\\.keepassxc\\.KeePassXC$"], "titles": ["病历|体检报告"]},
+  "aliases": {"linux.do": {"name": "L 站"}},
+  "public": {"sites": ["bilibili.com", "linux.do"], "categories": true}
+}
