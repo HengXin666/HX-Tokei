@@ -2,8 +2,13 @@
 # Installs a HX-Tokei AppImage for the current user, replacing a native install's entry points. Idempotent.
 #   ~/Apps/HX-Tokei.AppImage                         the AppImage (replaced atomically)
 #   ~/.local/bin/hx-tokei, hx_tokei_host             symlinks to it (AppRun picks the CLI / the Firefox host by name)
-#   KWin script hx-tokei                             kpackagetool6 install or upgrade, enabled in kwinrc, KWin reconfigured
-#   ~/.config/systemd/user/hx-tokeid.service         ExecStart=<AppImage> daemon; daemon-reload, enable, restart
+#   ~/.local/share/hx-tokei/app                      the AppImage extracted; the daemon runs from here, not through FUSE:
+#                                                    stopping the unit kills the FUSE mount process with it and the
+#                                                    daemon then dies of SIGBUS on its way out
+#   KWin script hx-tokei                             kpackagetool6 install or upgrade, enabled in kwinrc; KWin is
+#                                                    reconfigured only when the script or its kwinrc switch changed
+#   ~/.config/systemd/user/hx-tokeid.service         ExecStart=<app>/AppRun daemon; daemon-reload only when the unit
+#                                                    changed, enable, restart
 #   <firefox>/native-messaging-hosts/hx_tokei_host.json    path = ~/.local/bin/hx_tokei_host; <firefox> is ~/.mozilla, or
 #                                                    $XDG_CONFIG_HOME/mozilla when Firefox keeps its profile there
 #   ~/.local/share/hx-tokei/firefox                  the extension source (sign it once, see the end of the output)
@@ -20,7 +25,9 @@ BIN_DIR="${BIN_DIR:-${HOME}/.local/bin}"
 DEST="${APPS_DIR}/HX-Tokei.AppImage"
 DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
+APP_DIR="${DATA_HOME}/hx-tokei/app"
 UNIT_DEST="${CONFIG_HOME}/systemd/user/hx-tokeid.service"
+KWIN_DEST="${DATA_HOME}/kwin/scripts/hx-tokei"
 # a bare ~/.mozilla switches an XDG Firefox back to the legacy profile root, so never create it there
 if [[ -d "${HOME}/.mozilla" || ! -d "${CONFIG_HOME}/mozilla" ]]; then
     HOST_DEST="${HOME}/.mozilla/native-messaging-hosts/hx_tokei_host.json"
@@ -58,12 +65,19 @@ if [[ "${src}" != "$(readlink -f "${DEST}" 2>/dev/null || true)" ]]; then
 fi
 chmod 0755 "${DEST}"
 
-# the KWin script, extension and templates travel inside the AppImage; extract them without FUSE
-tmp="$(mktemp -d)"
+log "extract -> ${APP_DIR}"
+# next to APP_DIR so the swap below is a rename; a running daemon keeps its unlinked files
+mkdir -p "${APP_DIR%/*}"
+tmp="$(mktemp -d "${APP_DIR%/*}/.extract.XXXXXX")"
 trap 'rm -rf "${tmp}"' EXIT
-(cd "${tmp}" && "${DEST}" --appimage-extract 'usr/share/hx-tokei/*' >/dev/null 2>&1) || true
-share="${tmp}/squashfs-root/usr/share/hx-tokei"
-[[ -f "${share}/kwin/hx-tokei/metadata.json" ]] || die "could not extract usr/share/hx-tokei from ${DEST}"
+(cd "${tmp}" && "${DEST}" --appimage-extract >/dev/null 2>&1) || true
+[[ -x "${tmp}/squashfs-root/AppRun" ]] || die "could not extract ${DEST}"
+rm -rf "${APP_DIR}.old"
+[[ ! -e "${APP_DIR}" ]] || mv "${APP_DIR}" "${APP_DIR}.old"
+mv "${tmp}/squashfs-root" "${APP_DIR}"
+rm -rf "${APP_DIR}.old"
+share="${APP_DIR}/usr/share/hx-tokei"
+[[ -f "${share}/kwin/hx-tokei/metadata.json" ]] || die "no usr/share/hx-tokei in ${DEST}"
 
 log "CLI and Firefox host symlinks in ${BIN_DIR}"
 mkdir -p "${BIN_DIR}"
@@ -79,17 +93,25 @@ fi
 
 log "KWin script hx-tokei"
 if have kpackagetool6; then
-    if kpackagetool6 --type KWin/Script --show hx-tokei >/dev/null 2>&1; then
-        kpackagetool6 --type KWin/Script -u "${share}/kwin/hx-tokei"
-    else
+    kwin_changed=""
+    if ! kpackagetool6 --type KWin/Script --show hx-tokei >/dev/null 2>&1; then
         kpackagetool6 --type KWin/Script -i "${share}/kwin/hx-tokei"
+        kwin_changed=1
+    elif ! diff -rq "${share}/kwin/hx-tokei" "${KWIN_DEST}" >/dev/null 2>&1; then
+        kpackagetool6 --type KWin/Script -u "${share}/kwin/hx-tokei"
+        kwin_changed=1
     fi
     if have kwriteconfig6; then
-        kwriteconfig6 --file kwinrc --group Plugins --key hx-tokeiEnabled true
+        if [[ "$(kreadconfig6 --file kwinrc --group Plugins --key hx-tokeiEnabled 2>/dev/null)" != true ]]; then
+            kwriteconfig6 --file kwinrc --group Plugins --key hx-tokeiEnabled true
+            kwin_changed=1
+        fi
     else
         warn "no kwriteconfig6: enable the script in System Settings > Window Management > KWin Scripts"
     fi
-    if have qdbus6; then
+    if [[ -z "${kwin_changed}" ]]; then
+        echo "unchanged, KWin left alone"
+    elif have qdbus6; then
         qdbus6 org.kde.KWin /KWin reconfigure >/dev/null 2>&1 || warn "KWin not reachable; the script loads at next login"
     fi
 else
@@ -98,16 +120,16 @@ fi
 
 log "user unit -> ${UNIT_DEST}"
 mkdir -p "$(dirname -- "${UNIT_DEST}")"
-fuse_env=""
-if ! have fusermount3 && ! have fusermount; then
-    warn "no fusermount3/fusermount: the service will run the AppImage with APPIMAGE_EXTRACT_AND_RUN=1 (install fuse3)"
-    fuse_env="Environment=APPIMAGE_EXTRACT_AND_RUN=1"
+awk -v exec="ExecStart=${APP_DIR}/AppRun daemon" '/^ExecStart=/ { print exec; next } { print }' \
+    "${share}/packaging/hx-tokeid.service.in" > "${UNIT_DEST}.new"
+grep -qxF "ExecStart=${APP_DIR}/AppRun daemon" "${UNIT_DEST}.new" || die "could not set ExecStart"
+unit_changed=""
+if cmp -s "${UNIT_DEST}.new" "${UNIT_DEST}"; then
+    rm -f "${UNIT_DEST}.new"
+else
+    mv -f "${UNIT_DEST}.new" "${UNIT_DEST}"
+    unit_changed=1
 fi
-awk -v exec="ExecStart=${DEST} daemon" -v fuse="${fuse_env}" '
-    /^ExecStart=/ { print exec; if (fuse != "") print fuse; next }
-    { print }' "${share}/packaging/hx-tokeid.service.in" > "${UNIT_DEST}.new"
-grep -qxF "ExecStart=${DEST} daemon" "${UNIT_DEST}.new" || die "could not set ExecStart"
-mv -f "${UNIT_DEST}.new" "${UNIT_DEST}"
 
 log "Firefox native host -> ${HOST_DEST}"
 mkdir -p "$(dirname -- "${HOST_DEST}")"
@@ -124,9 +146,10 @@ if have zip && [[ -x "${EXT_DEST}/build-xpi.sh" ]]; then
 fi
 
 if systemctl --user show-environment >/dev/null 2>&1; then
-    log "systemctl --user: daemon-reload, enable, restart hx-tokeid"
-    systemctl --user daemon-reload
-    systemctl --user reenable hx-tokeid.service
+    log "systemctl --user: ${unit_changed:+daemon-reload, }enable, restart hx-tokeid"
+    # enable/reenable reload the manager on their own unless told not to
+    [[ -z "${unit_changed}" ]] || systemctl --user daemon-reload
+    systemctl --user is-enabled -q hx-tokeid.service || systemctl --user enable --no-reload hx-tokeid.service
     systemctl --user restart hx-tokeid.service || warn "restart failed: systemctl --user status hx-tokeid"
 else
     warn "no systemd user manager reachable: run 'systemctl --user daemon-reload && systemctl --user enable --now hx-tokeid' in the session"
