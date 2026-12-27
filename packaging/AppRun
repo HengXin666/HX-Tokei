@@ -1,0 +1,18 @@
+#!/bin/sh
+# AppImage entry for HX-Tokei: one image, three programs, picked by the name it was started as, then by argv[1]
+#   hx-tokeid -> AppImage       | HX-Tokei.AppImage daemon [...]   the daemon (hx-tokeid)
+#   hx_tokei_host -> AppImage   | HX-Tokei.AppImage native-host    the Firefox native messaging host
+#   hx-tokei -> AppImage        | HX-Tokei.AppImage [command ...]  the CLI (today, top, doctor, ...)
+# The runtime sets ARGV0 to the name the AppImage was started by (a symlink's name). Libraries resolve through the
+# rpath linuxdeploy set, so LD_LIBRARY_PATH stays untouched for what the daemon starts (wakatime-cli).
+HERE="$(dirname "$(readlink -f "$0")")"
+BIN="$HERE/usr/bin"
+case "$(basename "${ARGV0:-$0}")" in
+    hx-tokeid) exec "$BIN/hx-tokeid" "$@" ;;
+    hx_tokei_host) exec "$BIN/hx-tokei" native-host "$@" ;;
+esac
+case "${1:-}" in
+    daemon | hx-tokeid) shift; exec "$BIN/hx-tokeid" "$@" ;;
+    hx-tokei) shift ;;
+esac
+exec "$BIN/hx-tokei" "$@"

@@ -1,0 +1,99 @@
+# Build + tests, then the x86_64 AppImage for ~/Apps (packaging/build-appimage.sh), modelled on HX-Hako's gui.yml:
+# Qt 6.8 from install-qt-action (Core, DBus, Test), linuxdeploy, appimagetool. A v<version> tag (version =
+# project(VERSION) in CMakeLists.txt) also publishes a Release with the AppImage.
+name: appimage
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: appimage-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  appimage:
+    runs-on: ubuntu-24.04
+    env:
+      TZ: Asia/Shanghai
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Version
+        run: |
+          VERSION="$(sed -nE 's/^project\(hx-tokei VERSION ([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' CMakeLists.txt)"
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME#v}" != "${VERSION}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not match CMakeLists.txt ${VERSION}"; exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "${GITHUB_ENV}"
+
+      - name: System packages (build tools, sqlite, wayland-client + scanner for idle detection)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ninja-build file patchelf libsqlite3-dev \
+            libwayland-dev pkg-config zip
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: "6.8.*"
+          host: linux
+          target: desktop
+          arch: linux_gcc_64
+          cache: true
+
+      - name: Build and tests
+        run: |
+          cmake -S . -B build/ci -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/ci
+          ctest --test-dir build/ci --output-on-failure
+
+      - name: Build AppImage
+        env:
+          TOKEI_EXPECT_VERSION: ${{ env.VERSION }}
+          TOKEI_APPIMAGE_TOOLS: ${{ runner.temp }}/appimage-tools
+        run: packaging/build-appimage.sh
+
+      - name: Smoke test (simulate_e2e through the AppImage's daemon and CLI, bundled rules only)
+        run: |
+          app="$(pwd)/dist/HX-Tokei-${VERSION}-x86_64.AppImage"
+          # only what the AppImage bundles: no install-qt-action paths, no rules from the checkout
+          unset QT_PLUGIN_PATH QML2_IMPORT_PATH LD_LIBRARY_PATH
+          export APPIMAGE_EXTRACT_AND_RUN=1
+          mv rules/default.json rules/default.json.off
+          trap 'mv rules/default.json.off rules/default.json' EXIT
+          bin="${RUNNER_TEMP}/tokei-bin"
+          mkdir -p "${bin}"
+          ln -sf "${app}" "${bin}/hx-tokeid"   # AppRun dispatch by name
+          ln -sf "${app}" "${bin}/hx-tokei"
+          "${app}" help | grep -q native-host
+          "${app}" doctor --config fixtures/config --no-daemon | tee doctor.txt
+          grep -E '^\[ok\] +rules +[1-9][0-9]* window rules' doctor.txt
+          tests/simulate_e2e.sh "${bin}/hx-tokeid" "${bin}/hx-tokei" fixtures "${RUNNER_TEMP}/e2e-appimage"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HX-Tokei-${{ env.VERSION }}-x86_64.AppImage
+          path: |
+            dist/HX-Tokei-*.AppImage
+            dist/SHA256SUMS
+
+      - name: Publish release v${{ env.VERSION }}
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
+          name: HX-Tokei ${{ env.VERSION }}
+          generate_release_notes: true
+          fail_on_unmatched_files: true
+          files: |
+            dist/HX-Tokei-${{ env.VERSION }}-x86_64.AppImage
+            dist/SHA256SUMS

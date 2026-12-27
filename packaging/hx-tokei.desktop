@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=HX-Tokei
+GenericName=窗口停留时间统计
+Comment=hx-tokeid 守护进程与 hx-tokei 报表 (命令行, 无界面)
+Exec=hx-tokei
+Icon=hx-tokei
+Terminal=true
+NoDisplay=true
+Categories=Utility;
