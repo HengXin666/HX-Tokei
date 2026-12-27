@@ -1,0 +1,27 @@
+# replay with: hx-tokeid --simulate fixtures/demo.jsonl --db /tmp/demo.db --config fixtures/config
+{"t":"2026-12-25T23:20:00+08:00","ev":"focus","class":"org.kde.konsole","name":"konsole","caption":"✳ 修 tokei 的测试","pid":4100,"fg":"claude","cmdline":"claude --resume"}
+{"t":"2026-12-26T00:40:00+08:00","ev":"focus","class":"firefox","caption":"【4K】冬日散步_哔哩哔哩_bilibili — Mozilla Firefox","pid":4108}
+{"t":"2026-12-26T00:40:00+08:00","ev":"browser","url":"https://www.bilibili.com/video/BV1xx411c7mD","title":"【4K】冬日散步_哔哩哔哩_bilibili"}
+{"t":"2026-12-26T01:05:00+08:00","ev":"idle","last":"2026-12-26T01:00:00+08:00"}
+{"t":"2026-12-26T01:10:00+08:00","ev":"lock"}
+{"t":"2026-12-26T01:11:00+08:00","ev":"sleep"}
+{"t":"2026-12-26T09:30:00+08:00","ev":"wake"}
+{"t":"2026-12-26T09:30:05+08:00","ev":"unlock"}
+{"t":"2026-12-26T09:30:10+08:00","ev":"focus","class":"wechat","caption":"微信","pid":1079522}
+{"t":"2026-12-26T09:45:00+08:00","ev":"focus","class":"code","desktop":"code","caption":"tracker.cpp - HX-Tokei - Visual Studio Code","pid":6939}
+{"t":"2026-12-26T11:15:00+08:00","ev":"focus","class":"org.kde.konsole","caption":"✳ 加 sites 命令","pid":4100,"fg":"codex","cmdline":"node /usr/lib/node_modules/@openai/codex/bin/codex.js"}
+{"t":"2026-12-26T13:00:00+08:00","ev":"focus","class":"firefox","caption":"Arch 滚挂了怎么办 - V2EX — Mozilla Firefox","pid":4108}
+{"t":"2026-12-26T13:20:00+08:00","ev":"focus","class":"firefox","caption":"Claude — Mozilla Firefox","pid":4108}
+{"t":"2026-12-26T13:20:00+08:00","ev":"browser","url":"https://claude.ai/chat/abc","title":"Claude"}
+{"t":"2026-12-26T14:00:00+08:00","ev":"focus","class":"firefox","caption":"水一贴 - 搞七捻三 - LINUX DO — Mozilla Firefox","pid":4108}
+{"t":"2026-12-26T14:00:01+08:00","ev":"browser","url":"https://linux.do/t/topic/12345","title":"水一贴 - 搞七捻三 - LINUX DO"}
+{"t":"2026-12-26T14:35:00+08:00","ev":"focus","class":"firefox","caption":"直播间 - 哔哩哔哩直播，二次元弹幕直播平台 — Mozilla Firefox","pid":4108}
+{"t":"2026-12-26T14:35:00+08:00","ev":"browser","url":"https://live.bilibili.com/21452505","title":"直播间 - 哔哩哔哩直播，二次元弹幕直播平台"}
+{"t":"2026-12-26T15:00:00+08:00","ev":"focus","class":"firefox","caption":"QObject Class | Qt Core 6.8.2 — Mozilla Firefox","pid":4108}
+{"t":"2026-12-26T15:00:00+08:00","ev":"browser","url":"https://doc.qt.io/qt-6/qobject.html","title":"QObject Class | Qt Core 6.8.2"}
+{"t":"2026-12-26T15:20:00+08:00","ev":"focus","class":"mpv","caption":"[Nekomoe] Frieren - 28.mkv - mpv","pid":9001}
+{"t":"2026-12-26T15:45:00+08:00","ev":"none"}
+{"t":"2026-12-26T16:00:00+08:00","ev":"focus","class":"org.kde.dolphin","caption":"下载 — Dolphin","pid":7000}
+{"t":"2026-12-26T16:05:00+08:00","ev":"focus","class":"steam","caption":"Steam","pid":7100}
+{"t":"2026-12-26T16:35:00+08:00","ev":"focus","class":"libreoffice-writer","caption":"周报.docx - LibreOffice Writer","pid":7200}
+{"t":"2026-12-26T17:00:00+08:00","ev":"end"}

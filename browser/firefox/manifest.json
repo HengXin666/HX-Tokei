@@ -1,0 +1,11 @@
+{
+  "manifest_version": 2,
+  "name": "HX Tokei",
+  "version": "0.1.0",
+  "description": "Tells the local hx-tokeid which site the active tab is on (domain and page kind only)",
+  "browser_specific_settings": {
+    "gecko": { "id": "hx-tokei@hxloli.local", "strict_min_version": "115.0" }
+  },
+  "permissions": ["tabs", "nativeMessaging", "idle"],
+  "background": { "scripts": ["background.js"] }
+}

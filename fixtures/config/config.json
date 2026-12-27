@@ -1,0 +1,2 @@
+{"timezone": "Asia/Shanghai", "idleMinutes": 5, "sites": {"minMinutes": 15, "top": 10},
+ "wakatime": {"enabled": false, "heartbeatSeconds": 120}}

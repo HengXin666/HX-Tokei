@@ -1,0 +1,7 @@
+{
+  "name": "hx_tokei_host",
+  "description": "HX Tokei native messaging host (forwards site and page kind to hx-tokeid)",
+  "path": "@HOST_PATH@",
+  "type": "stdio",
+  "allowed_extensions": ["hx-tokei@hxloli.local"]
+}

@@ -1,0 +1,16 @@
+[Unit]
+Description=HX Tokei window time daemon
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.hx.Tokei1
+ExecStart=@BINDIR@/hx-tokeid
+Restart=on-failure
+RestartSec=5
+Nice=10
+MemoryMax=64M
+
+[Install]
+WantedBy=graphical-session.target

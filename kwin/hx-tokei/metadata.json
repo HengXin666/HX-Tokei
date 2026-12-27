@@ -1,0 +1,15 @@
+{
+    "KPackageStructure": "KWin/Script",
+    "KPlugin": {
+        "Id": "hx-tokei",
+        "Name": "HX Tokei",
+        "Description": "Report the active window to hx-tokeid for window time statistics",
+        "Authors": [{ "Name": "HXLoLi" }],
+        "Category": "Windows and Tasks",
+        "License": "MIT",
+        "Version": "0.1.0",
+        "EnabledByDefault": false
+    },
+    "X-Plasma-API": "javascript",
+    "X-Plasma-MainScript": "code/main.js"
+}
