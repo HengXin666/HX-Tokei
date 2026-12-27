@@ -37,7 +37,7 @@ hx-tokei doctor               # 逐项检查 KWin 脚本, 守护进程, 扩展�
 2. `ln -sf ~/.local/bin/hx-tokei ~/.local/bin/hx_tokei_host` (Firefox 按这个名字启动宿主)
 3. KWin 脚本: `kpackagetool6 --type KWin/Script -i kwin/hx-tokei`, 在 kwinrc 启用 `hx-tokeiEnabled`, `qdbus6 org.kde.KWin /KWin reconfigure`
 4. 用户服务: `packaging/hx-tokeid.service.in` 替换 `@BINDIR@` 后放到 `~/.config/systemd/user/hx-tokeid.service`, `systemctl --user enable --now hx-tokeid`
-5. Firefox 宿主清单: `packaging/hx_tokei_host.json.in` 替换 `@HOST_PATH@` 后放到 `~/.mozilla/native-messaging-hosts/hx_tokei_host.json`
+5. Firefox 宿主清单: `packaging/hx_tokei_host.json.in` 替换 `@HOST_PATH@` 后放到 `~/.mozilla/native-messaging-hosts/hx_tokei_host.json`; Firefox 把配置放在 `~/.config/mozilla` (没有 `~/.mozilla`) 时放 `~/.config/mozilla/native-messaging-hosts/`, 不能新建 `~/.mozilla` (Firefox 见到它就改用旧配置目录); 这个位置 Firefox 164 起才读, 之前的版本要 `sudo` 放到 `/usr/lib/mozilla/native-messaging-hosts/`
 
 ### Firefox 扩展
 
@@ -49,7 +49,7 @@ hx-tokei doctor               # 逐项检查 KWin 脚本, 守护进程, 扩展�
 
 ```sh
 systemctl --user disable --now hx-tokeid
-rm ~/.config/systemd/user/hx-tokeid.service ~/.mozilla/native-messaging-hosts/hx_tokei_host.json
+rm -f ~/.config/systemd/user/hx-tokeid.service ~/.mozilla/native-messaging-hosts/hx_tokei_host.json ~/.config/mozilla/native-messaging-hosts/hx_tokei_host.json
 kpackagetool6 --type KWin/Script -r hx-tokei
 rm ~/.local/bin/hx-tokei ~/.local/bin/hx-tokeid ~/.local/bin/hx_tokei_host
 ```

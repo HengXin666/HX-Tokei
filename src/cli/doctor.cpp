@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QRegularExpression>
+#include <QStandardPaths>
 
 namespace tokei::cli {
 
@@ -53,11 +54,16 @@ static void checkDaemon(const Context &c)
 
 static void checkBrowser()
 {
-    const QString manifest = home(QStringLiteral(".mozilla/native-messaging-hosts/hx_tokei_host.json"));
-    QFile f(manifest);
+    // the installers put it under ~/.mozilla, or under XDG_CONFIG_HOME when Firefox keeps its profile there
+    const QString rel = QStringLiteral("/native-messaging-hosts/hx_tokei_host.json");
+    const QString xdg = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + QStringLiteral("/mozilla") + rel;
+    QFile f(home(QStringLiteral(".mozilla")) + rel);
     if (!f.open(QIODevice::ReadOnly)) {
-        line(false, QStringLiteral("firefox host"), QStringLiteral("manifest missing; titles are the fallback"));
-        return;
+        f.setFileName(xdg);
+        if (!f.open(QIODevice::ReadOnly)) {
+            line(false, QStringLiteral("firefox host"), QStringLiteral("manifest missing; titles are the fallback"));
+            return;
+        }
     }
     const QString path = QJsonDocument::fromJson(f.readAll()).object().value(QLatin1String("path")).toString();
     line(QFileInfo(path).isExecutable(), QStringLiteral("firefox host"), path);

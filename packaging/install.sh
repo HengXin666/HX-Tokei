@@ -29,7 +29,13 @@ systemctl --user enable --now hx-tokeid.service
 systemctl --user restart hx-tokeid.service
 
 # Firefox native messaging host + unsigned xpi
+# a bare ~/.mozilla switches an XDG Firefox back to the legacy profile root, so never create it there
+conf=${XDG_CONFIG_HOME:-$HOME/.config}
 host_dir=$HOME/.mozilla/native-messaging-hosts
+if [[ ! -d $HOME/.mozilla && -d $conf/mozilla ]]; then
+    host_dir=$conf/mozilla/native-messaging-hosts
+    echo "Firefox reads $host_dir from version 164; before that: sudo install -Dm644 $host_dir/hx_tokei_host.json /usr/lib/mozilla/native-messaging-hosts/hx_tokei_host.json" >&2
+fi
 mkdir -p "$host_dir"
 sed "s|@HOST_PATH@|$bindir/hx_tokei_host|" "$repo/packaging/hx_tokei_host.json.in" >"$host_dir/hx_tokei_host.json"
 xpi=$("$repo/browser/firefox/build-xpi.sh" "$build/hx-tokei.xpi")
