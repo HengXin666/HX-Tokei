@@ -4,7 +4,8 @@
 #   ~/.local/bin/hx-tokei, hx_tokei_host             symlinks to it (AppRun picks the CLI / the Firefox host by name)
 #   KWin script hx-tokei                             kpackagetool6 install or upgrade, enabled in kwinrc, KWin reconfigured
 #   ~/.config/systemd/user/hx-tokeid.service         ExecStart=<AppImage> daemon; daemon-reload, enable, restart
-#   ~/.mozilla/native-messaging-hosts/hx_tokei_host.json   path = ~/.local/bin/hx_tokei_host
+#   <firefox>/native-messaging-hosts/hx_tokei_host.json    path = ~/.local/bin/hx_tokei_host; <firefox> is ~/.mozilla, or
+#                                                    $XDG_CONFIG_HOME/mozilla when Firefox keeps its profile there
 #   ~/.local/share/hx-tokei/firefox                  the extension source (sign it once, see the end of the output)
 # No desktop entry: HX-Tokei has no GUI.
 # Usage: packaging/install-appimage.sh [HX-Tokei-<ver>-x86_64.AppImage]   (default: newest HX-Tokei-*.AppImage in
@@ -20,7 +21,12 @@ DEST="${APPS_DIR}/HX-Tokei.AppImage"
 DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
 UNIT_DEST="${CONFIG_HOME}/systemd/user/hx-tokeid.service"
-HOST_DEST="${HOME}/.mozilla/native-messaging-hosts/hx_tokei_host.json"
+# a bare ~/.mozilla switches an XDG Firefox back to the legacy profile root, so never create it there
+if [[ -d "${HOME}/.mozilla" || ! -d "${CONFIG_HOME}/mozilla" ]]; then
+    HOST_DEST="${HOME}/.mozilla/native-messaging-hosts/hx_tokei_host.json"
+else
+    HOST_DEST="${CONFIG_HOME}/mozilla/native-messaging-hosts/hx_tokei_host.json"
+fi
 EXT_DEST="${DATA_HOME}/hx-tokei/firefox"
 
 log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
@@ -107,6 +113,9 @@ log "Firefox native host -> ${HOST_DEST}"
 mkdir -p "$(dirname -- "${HOST_DEST}")"
 sed "s|@HOST_PATH@|${BIN_DIR}/hx_tokei_host|" "${share}/packaging/hx_tokei_host.json.in" > "${HOST_DEST}.new"
 mv -f "${HOST_DEST}.new" "${HOST_DEST}"
+if [[ "${HOST_DEST}" == "${CONFIG_HOME}"/* ]]; then
+    warn "Firefox reads ${HOST_DEST%/*} from version 164; before that: sudo install -Dm644 ${HOST_DEST} /usr/lib/mozilla/native-messaging-hosts/hx_tokei_host.json"
+fi
 mkdir -p "${EXT_DEST}"
 cp -f "${share}/firefox/"* "${EXT_DEST}/"
 xpi=""
