@@ -24,8 +24,16 @@ static bool readJson(const QString &path, QJsonObject *out, QString *error)
     return true;
 }
 
+// Next to the binary first (<exe>/../share/hx-tokei/rules: the AppImage, any relocated prefix), then the configured
+// install prefix, then the source tree (build dir runs, tests)
 QString RuleSet::defaultRulesPath()
 {
+    const QString exe = QFileInfo(QStringLiteral("/proc/self/exe")).canonicalFilePath();
+    if (!exe.isEmpty()) {
+        const QString relocated = QFileInfo(exe).absolutePath() + QStringLiteral("/../share/hx-tokei/rules/default.json");
+        if (QFileInfo::exists(relocated))
+            return QFileInfo(relocated).canonicalFilePath();
+    }
     const QString installed = QStringLiteral(HX_TOKEI_RULES_DIR "/default.json");
     return QFileInfo::exists(installed) ? installed : QStringLiteral(HX_TOKEI_SOURCE_RULES);
 }
