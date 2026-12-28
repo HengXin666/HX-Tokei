@@ -1,0 +1,204 @@
+{
+  "repo": "HengXin666/HX-Tokei",
+  "identity": {
+    "verb": "把窗口时间缠成一天的环形图",
+    "pose_key": "wrap-time-ribbons-around-clock",
+    "motif": "ticks",
+    "layout": "art-right",
+    "why": "时间统计: 表盘刻度做背景, 琥珀色是计时器的颜色, 看板娘把各个窗口的时间缠到表盘上"
+  },
+  "palette": {
+    "bg": "#0b0f17",
+    "card": "#141a24",
+    "line": "#2a3341",
+    "fg": "#eef2f7",
+    "mute": "#9aa6b8",
+    "a1": "#f5b942",
+    "a2": "#58c4ff",
+    "a3": "#ff88ff"
+  },
+  "sticker": "docs/assets/art/sticker.png",
+  "hero": {
+    "layout": "art-right",
+    "motif": "ticks",
+    "art": "docs/assets/art/hero-art.jpg",
+    "kicker": "時計 · TOKEI",
+    "title": "HX-Tokei",
+    "tagline": "KDE Plasma 6 Wayland 窗口停留时间统计",
+    "slogan": "不轮询 · 自动分类 · 隐私先行",
+    "chips": [
+      "v0.1.0",
+      "C++20 · Qt 6",
+      "KWin · D-Bus · SQLite"
+    ]
+  },
+  "features": {
+    "label": "HX-Tokei 特性",
+    "cols": 3,
+    "items": [
+      {
+        "icon": "bolt",
+        "title": "事件驱动, 零轮询",
+        "sub": "KWin · D-Bus · logind",
+        "points": [
+          "窗口切换, 空闲, 锁屏, 休眠全靠事件",
+          "不开定时器扫窗口"
+        ]
+      },
+      {
+        "icon": "pie",
+        "title": "自动分类",
+        "sub": "rules.json · 先匹配者胜",
+        "points": [
+          "按窗口类, 标题, 终端前台命令匹配",
+          "终端里跑 claude / codex 记为 AI 协作"
+        ]
+      },
+      {
+        "icon": "globe",
+        "title": "网站与视频",
+        "sub": "Firefox native messaging",
+        "points": [
+          "扩展只报域名, 路径和标题",
+          "B 站按视频, 直播等页面类型拆开"
+        ]
+      },
+      {
+        "icon": "lock",
+        "title": "隐私先行",
+        "sub": "privacy.json",
+        "points": [
+          "黑名单在写库前抹掉或整条不记",
+          "export --public 只出白名单网站"
+        ]
+      },
+      {
+        "icon": "terminal",
+        "title": "报表命令行",
+        "sub": "today · week · top · sites",
+        "points": [
+          "每个报表都有 --json",
+          "改规则后 reclassify 重算历史"
+        ]
+      },
+      {
+        "icon": "spark",
+        "title": "灵动岛与 WakaTime",
+        "sub": "org.hx.Island1.Provider",
+        "points": [
+          "灵动岛上一张今日合计卡片",
+          "可选给 wakatime-cli 补发心跳"
+        ]
+      }
+    ]
+  },
+  "flow": {
+    "label": "HX-Tokei 数据流: 三路事件进 hx-tokeid, 写 SQLite, 再分发给灵动岛和 WakaTime",
+    "style": "hub",
+    "hub": {
+      "title": "hx-tokeid",
+      "sub": "守护进程 · 时间段状态机"
+    },
+    "nodes": [
+      {
+        "title": "KWin 脚本",
+        "sub": "活动窗口 Focus 信号"
+      },
+      {
+        "title": "SQLite",
+        "sub": "~/.local/share/hx-tokei",
+        "out": true
+      },
+      {
+        "title": "Firefox 扩展",
+        "sub": "当前站点 (native host)"
+      },
+      {
+        "title": "灵动岛",
+        "sub": "今日合计卡片",
+        "out": true
+      },
+      {
+        "title": "空闲 · 锁屏 · 休眠",
+        "sub": "ext-idle-notify · logind",
+        "out": false
+      },
+      {
+        "title": "WakaTime",
+        "sub": "可选心跳",
+        "out": true
+      }
+    ]
+  },
+  "metrics_label": "HX-Tokei 的几个数",
+  "metrics": [
+    {
+      "value": "0",
+      "label": "次轮询, 全靠事件"
+    },
+    {
+      "value": "9 组",
+      "label": "单元测试 + 回放端到端"
+    },
+    {
+      "value": "15 分钟",
+      "label": "上榜门槛, 可配置"
+    },
+    {
+      "value": "1 个文件",
+      "label": "数据全在本机 SQLite"
+    }
+  ],
+  "stats": {
+    "exclude": [
+      "third_party/*",
+      "docs/assets/*",
+      "fixtures/*"
+    ],
+    "sticker": "docs/assets/art/sticker.png",
+    "labels": {
+      "title": "HX-Tokei 进展",
+      "chart": "净代码行 (折线) 与提交 (柱), 时间轴从第一次提交到今天"
+    }
+  },
+  "metrics_sticker": false,
+  "terminal": {
+    "label": "hx-tokei today 与 sites 的真实输出 (回放 fixtures/demo.jsonl)",
+    "title": "hx-tokei · 回放 fixtures/demo.jsonl",
+    "blocks": [
+      {
+        "cmd": "hx-tokei today",
+        "out": [
+          "2026-12-26  合计 8 小时 14 分  AI 协作占 37%",
+          "",
+          "  AI 协作    3:05  ████████████████████████  37.4%",
+          "  编码       1:30  ████████████              18.2%",
+          "  视频       1:10  █████████                 14.2%",
+          "  论坛       0:55  ███████                   11.1%",
+          "  游戏       0:30  ████                       6.1%",
+          "  文档       0:25  ███                        5.1%",
+          "  浏览       0:20  ███                        4.0%",
+          "  聊天       0:14  ██                         3.0%",
+          "  系统       0:05  █                          1.0%"
+        ]
+      },
+      {
+        "cmd": "hx-tokei sites",
+        "out": [
+          "2026-12-26  网站 (超过 15 分, 前 10)",
+          "",
+          "  B 站       0:45  ████████████████████████  28.2%",
+          "  Claude     0:40  █████████████████████     25.0%",
+          "  L 站       0:35  ███████████████████       21.9%",
+          "  Qt 文档    0:20  ███████████               12.5%",
+          "  V2EX       0:20  ███████████               12.5%",
+          "",
+          "B 站 45 分",
+          "  直播    0:25  ████████████████████████  55.5%",
+          "  视频    0:20  ███████████████████       44.5%"
+        ]
+      }
+    ],
+    "columns": 2
+  }
+}
