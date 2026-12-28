@@ -8,6 +8,7 @@
   <img alt="C++20 / Qt 6.5+" src="https://img.shields.io/badge/C%2B%2B20-Qt%206.5%2B-41cd52?style=flat-square&logo=qt&logoColor=white">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-%E5%8D%95%E6%96%87%E4%BB%B6-58c4ff?style=flat-square&logo=sqlite&logoColor=white">
   <img alt="零轮询" src="https://img.shields.io/badge/%E8%BD%AE%E8%AF%A2-0%20%E6%AC%A1-ff88ff?style=flat-square">
+  <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-f5b942?style=flat-square"></a>
 </p>
 
 <p align="center"><b>你的一天花在哪, 不用开着秒表也知道.</b><br>KWin 推窗口焦点 · 守护进程写 SQLite 时间段 · 命令行出报表 · 窗口切换, 空闲, 锁屏, 休眠全靠事件</p>
@@ -215,6 +216,6 @@ build/src/daemon/hx-tokeid --simulate fixtures/demo.jsonl --db /tmp/demo.db --co
 
 ## 许可
 
-仓库暂未附带许可证文件 (LICENSE).
+[MIT](LICENSE)
 
 <p align="center"><img src="docs/assets/art/sticker.png" width="96" alt="HX-Tokei 看板娘: 举着秒表指向上升的曲线"><br><sub>头图与贴纸里是 HXLoLi 博客的看板娘, 她在把每个窗口的时间缠到表盘上</sub></p>
