@@ -7,10 +7,19 @@ import json
 import re
 import subprocess
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from xml.sax.saxutils import escape
 
-PAL = {"bg": "#0d1117", "card": "#161b22", "line": "#30363d", "fg": "#e6edf3", "mute": "#8b949e", "a1": "#ff88ff", "a2": "#bc8cff", "a3": "#58c4ff"}
+PAL = {
+    "bg": "#0d1117",
+    "card": "#161b22",
+    "line": "#30363d",
+    "fg": "#e6edf3",
+    "mute": "#8b949e",
+    "a1": "#ff88ff",
+    "a2": "#bc8cff",
+    "a3": "#58c4ff",
+}
 SANS = '-apple-system,"Segoe UI","PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif'
 BOTS = re.compile(r"\[bot\]|github-actions|noreply@github.com$")
 W, H = 1200, 360
@@ -22,7 +31,7 @@ def read_history(repo, excludes):
     commits = []
     for line in raw.splitlines():
         if line.startswith("@@"):
-            sha, ts, email, subject = line[2:].split("\t", 3)
+            _sha, ts, email, subject = line[2:].split("\t", 3)
             commits.append({"ts": int(ts), "email": email, "subject": subject, "add": 0, "del": 0})
         elif line.strip() and commits:
             add, dele, path = line.split("\t", 2)
@@ -83,7 +92,9 @@ def chart(counts, net, pal, x0, y0, w, h):
         if c
     )
     ex, ey = pts[-1]
-    grid = "".join(f'<path d="M{x0} {y0 + h - k * (h - 30) / 3:.0f}H{x0 + w}" stroke="{pal["line"]}" stroke-dasharray="2 6"/>' for k in range(4))
+    grid = "".join(
+        f'<path d="M{x0} {y0 + h - k * (h - 30) / 3:.0f}H{x0 + w}" stroke="{pal["line"]}" stroke-dasharray="2 6"/>' for k in range(4)
+    )
     return (
         f'{grid}<defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="{pal["a1"]}" stop-opacity=".35"/>'
         f'<stop offset="1" stop-color="{pal["a1"]}" stop-opacity="0"/></linearGradient></defs>{bars}'
@@ -107,10 +118,10 @@ def render(summary, counts, net, pal, labels, sticker):
         f'style="fill:{c}">{escape(v)}</text><text x="{44 + (i % 2) * 160}" y="{176 + (i // 2) * 120}" font-size="14" style="fill:{pal["mute"]}">{escape(t)}</text></g>'
         for i, (v, t, c) in enumerate(tiles)
     )
-    first = datetime.fromtimestamp(summary["first"], timezone.utc).strftime("%Y-%m-%d")
-    stamp = datetime.fromtimestamp(summary["now"], timezone.utc).strftime("%Y-%m-%d")
+    first = datetime.fromtimestamp(summary["first"], UTC).strftime("%Y-%m-%d")
+    stamp = datetime.fromtimestamp(summary["now"], UTC).strftime("%Y-%m-%d")
     sub = labels["sub"].format(first=first, now=stamp, authors=summary["authors"])
-    cx = 380 if not sticker else 380
+    cx = 380
     cw = W - cx - (190 if sticker else 40)
     pic = ""
     if sticker:
@@ -134,7 +145,7 @@ def render(summary, counts, net, pal, labels, sticker):
         f'<text x="{cx}" y="76" font-size="14" style="fill:{pal["mute"]}">{escape(labels["chart"])}</text>'
         f"{chart(counts, net, pal, cx, 92, cw, H - 120)}{pic}"
     )
-    label = f'{labels["title"]}: {summary["commits"]} commits, {summary["prs"]} PRs'
+    label = f"{labels['title']}: {summary['commits']} commits, {summary['prs']} PRs"
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {W} {H}" width="{W}" height="{H}" role="img" aria-label="{escape(label)}">'
         f'<title>{escape(label)}</title><style>{css}</style><defs><clipPath id="frame"><rect width="{W}" height="{H}" rx="24"/></clipPath></defs>'
