@@ -32,6 +32,7 @@ private:
     QTimer m_deferred; // category change inside the minimum gap
     qint64 m_lastEmit = 0;
     int m_minGapMs;
+    QString m_openApp; // fixed at start: where this process was started from does not change
 };
 
 } // namespace tokei
