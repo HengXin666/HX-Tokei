@@ -26,13 +26,13 @@ W, H = 1200, 360
 
 
 def read_history(repo, excludes):
-    fmt = "--format=@@%H%x09%at%x09%ae%x09%s"
+    fmt = "--format=@@%H%x09%at%x09%ae%x09%an%x09%s"
     raw = subprocess.run(["git", "-C", repo, "log", "--reverse", "--numstat", fmt], capture_output=True, text=True, check=True).stdout
     commits = []
     for line in raw.splitlines():
         if line.startswith("@@"):
-            _sha, ts, email, subject = line[2:].split("\t", 3)
-            commits.append({"ts": int(ts), "email": email, "subject": subject, "add": 0, "del": 0})
+            _sha, ts, email, name, subject = line[2:].split("\t", 4)
+            commits.append({"ts": int(ts), "email": email, "name": name, "subject": subject, "add": 0, "del": 0})
         elif line.strip() and commits:
             add, dele, path = line.split("\t", 2)
             if add == "-" or any(fnmatch.fnmatch(path, g) for g in excludes):
@@ -43,7 +43,7 @@ def read_history(repo, excludes):
 
 
 def summarize(commits, now):
-    prs = {m for c in commits for m in re.findall(r"\(#(\d+)\)", c["subject"])}
+    prs = {m.group(1) for c in commits if (m := re.search(r"\(#(\d+)\)\s*$", c["subject"]))}
     days = {time.strftime("%Y-%m-%d", time.gmtime(c["ts"])) for c in commits}
     net = sum(c["add"] - c["del"] for c in commits)
     return {
@@ -52,7 +52,7 @@ def summarize(commits, now):
         "net_lines": net,
         "added": sum(c["add"] for c in commits),
         "active_days": len(days),
-        "authors": len({c["email"] for c in commits}),
+        "authors": len({c["name"] for c in commits}),
         "first": commits[0]["ts"] if commits else now,
         "now": now,
     }
