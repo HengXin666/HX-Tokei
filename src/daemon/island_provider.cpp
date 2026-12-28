@@ -3,6 +3,7 @@
 #include "engine.h"
 #include "island_cards.h"
 
+#include <QCoreApplication>
 #include <QDBusConnection>
 #include <QDateTime>
 #include <QJsonDocument>
@@ -12,7 +13,8 @@ namespace tokei {
 static constexpr int kCategoryGapMs = 5000;
 
 IslandProvider::IslandProvider(Engine *engine, QObject *parent)
-    : QObject(parent), m_engine(engine), m_minGapMs(engine->config().islandMinIntervalSeconds * 1000)
+    : QObject(parent), m_engine(engine), m_minGapMs(engine->config().islandMinIntervalSeconds * 1000),
+      m_openApp(openAppCommand(QProcessEnvironment::systemEnvironment(), QCoreApplication::applicationDirPath()))
 {
     m_tick.setSingleShot(true);
     m_deferred.setSingleShot(true);
@@ -33,7 +35,7 @@ QString IslandProvider::Cards()
 {
     const QList<Span> today = m_engine->today(QDateTime::currentMSecsSinceEpoch());
     return QString::fromUtf8(
-        QJsonDocument(islandCards(today, m_engine->config().sitesMinMinutes)).toJson(QJsonDocument::Compact));
+        QJsonDocument(islandCards(today, m_engine->config().sitesMinMinutes, m_openApp)).toJson(QJsonDocument::Compact));
 }
 
 void IslandProvider::Activate(const QString &, const QString &) {}
