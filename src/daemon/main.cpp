@@ -7,6 +7,8 @@
 #include "simulate.h"
 #include "waka_sender.h"
 
+#include "update/swap_guard.h"
+
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QDBusConnection>
@@ -63,7 +65,7 @@ void startIdle(Engine &engine, WaylandIdle &idle, int attempt)
         qWarning("hx-tokeid: ext-idle-notify-v1 unavailable, only lock and sleep stop the clock");
 }
 
-int live(QCoreApplication &app, Engine &engine)
+int live(QCoreApplication &app, Engine &engine, const QString &swapRecord)
 {
     QDBusConnection bus = QDBusConnection::sessionBus();
     if (!bus.isConnected()) {
@@ -77,6 +79,9 @@ int live(QCoreApplication &app, Engine &engine)
         std::fprintf(stderr, "hx-tokeid: org.hx.Tokei1 already taken\n");
         return 1;
     }
+    // serving on the bus with the store open: this build works, keep it (no-op unless a swap is pending)
+    if (!swapRecord.isEmpty())
+        hxui::update::confirmSwap(swapRecord);
     IslandProvider island(&engine);
     if (!island.registerOnBus())
         qWarning("hx-tokeid: island provider name taken");
@@ -121,6 +126,22 @@ int main(int argc, char **argv)
     p.addOption({QStringLiteral("wakatime-dry-run"), QStringLiteral("Print planned heartbeats in simulate mode")});
     p.process(app);
 
+    // hx-tokeid-launch runs the extracted copy of the AppImage ~/Apps/HX-Tokei.AppImage points at and exports that
+    // file as APPIMAGE, so the swap record of packaging/install-appimage.sh (HX-UI-Qt swap_guard.h) applies: a third
+    // start of a new build that never confirmed puts the previous AppImage back and exits; systemd's Restart=
+    // starts the launcher again, which runs the previous build
+    QString swapRecord;
+    if (!p.isSet(QStringLiteral("simulate"))) {
+        swapRecord = hxui::update::swapRecordForAppImage(QStringLiteral("HX-Tokei"));
+        const auto guard = hxui::update::guardStartup(swapRecord, qEnvironmentVariable("APPIMAGE"));
+        if (guard.verdict == hxui::update::StartupVerdict::RolledBack) {
+            std::fprintf(stderr, "hx-tokeid: %s; rolled back, exiting so the previous build starts\n", qPrintable(guard.message));
+            return 75;
+        }
+        if (guard.verdict == hxui::update::StartupVerdict::Failed)
+            std::fprintf(stderr, "hx-tokeid: rollback failed: %s\n", qPrintable(guard.message));
+    }
+
     Paths paths = Paths::standard();
     if (p.isSet(QStringLiteral("config")))
         paths.configDir = p.value(QStringLiteral("config"));
@@ -135,5 +156,5 @@ int main(int argc, char **argv)
         qWarning("hx-tokeid: rules: %s", qPrintable(e));
     if (p.isSet(QStringLiteral("simulate")))
         return simulate(engine, p.value(QStringLiteral("simulate")), p.isSet(QStringLiteral("wakatime-dry-run")));
-    return live(app, engine);
+    return live(app, engine, swapRecord);
 }

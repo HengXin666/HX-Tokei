@@ -1,6 +1,7 @@
 # Build + tests, then the x86_64 AppImage for ~/Apps (packaging/build-appimage.sh), modelled on HX-Hako's gui.yml:
-# Qt 6.8 from install-qt-action (Core, DBus, Test), linuxdeploy, appimagetool. A v<version> tag (version =
-# project(VERSION) in CMakeLists.txt) also publishes a Release with the AppImage.
+# Qt 6.8 from install-qt-action (Core, DBus, Network, Test), linuxdeploy, appimagetool. A v<version> tag (version =
+# project(VERSION) in CMakeLists.txt) also publishes a Release with the AppImage, hx-appimage-install.sh,
+# install-appimage.sh and SHA256SUMS: what packaging/install-appimage.sh downloads (docs/UPGRADE.md).
 name: appimage
 
 on:
@@ -74,6 +75,12 @@ jobs:
           ln -sf "${app}" "${bin}/hx-tokeid"   # AppRun dispatch by name
           ln -sf "${app}" "${bin}/hx-tokei"
           "${app}" help | grep -q native-host
+          "${app}" --self-test
+          # the unit's launcher: extracts the build the symlink points at and runs its daemon with APPIMAGE set
+          apps="${RUNNER_TEMP}/apps"
+          mkdir -p "${apps}"
+          ln -sf "${app}" "${apps}/HX-Tokei.AppImage"
+          APPS_DIR="${apps}" XDG_DATA_HOME="${RUNNER_TEMP}/data" packaging/hx-tokeid-launch --version | grep -qx "hx-tokeid ${VERSION}"
           "${app}" doctor --config fixtures/config --no-daemon | tee doctor.txt
           grep -E '^\[ok\] +rules +[1-9][0-9]* window rules' doctor.txt
           tests/simulate_e2e.sh "${bin}/hx-tokeid" "${bin}/hx-tokei" fixtures "${RUNNER_TEMP}/e2e-appimage"
@@ -83,6 +90,8 @@ jobs:
           name: HX-Tokei-${{ env.VERSION }}-x86_64.AppImage
           path: |
             dist/HX-Tokei-*.AppImage
+            dist/hx-appimage-install.sh
+            dist/install-appimage.sh
             dist/SHA256SUMS
 
       - name: Publish release v${{ env.VERSION }}
@@ -96,4 +105,6 @@ jobs:
           fail_on_unmatched_files: true
           files: |
             dist/HX-Tokei-${{ env.VERSION }}-x86_64.AppImage
+            dist/hx-appimage-install.sh
+            dist/install-appimage.sh
             dist/SHA256SUMS

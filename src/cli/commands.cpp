@@ -29,7 +29,8 @@ void printUsage()
         "  export --json | --public [--from D --to D]\n"
         "  reclassify                          re-apply rules.json and privacy.json to history\n"
         "  doctor                              check KWin script, daemon, extension host, WakaTime\n"
-        "  native-host                         Firefox native messaging host (started by Firefox)\n\n"
+        "  native-host                         Firefox native messaging host (started by Firefox)\n"
+        "  --self-test                         bundled rules, a scratch database, the daemon binary (installer gate)\n\n"
         "common: --db PATH  --config DIR  --tz Asia/Shanghai  --now ISO  --no-daemon\n"));
 }
 

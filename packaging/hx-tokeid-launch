@@ -1,0 +1,52 @@
+#!/bin/sh
+# ExecStart of hx-tokeid.service: runs the daemon of the build ~/Apps/HX-Tokei.AppImage points at, from an extracted
+# copy of that AppImage instead of its FUSE mount (stopping the unit kills the mount process too, and the daemon then
+# dies of SIGBUS on its way out). One copy per AppImage file, so switching the symlink (install, rollback, the
+# daemon's own swap guard) is all a restart needs:
+#   ~/.local/share/hx-tokei/builds/<AppImage file name>/   the extracted copy, .stamp = inode size mtime of the file
+# APPIMAGE is exported as the resolved file, which is what the swap record (~/Apps/.old/HX-Tokei.swap.json) names.
+# Usage: hx-tokeid-launch [daemon options]   |   hx-tokeid-launch --prepare (extract only, print the directory)
+#        hx-tokeid-launch --prune (drop copies of AppImages no longer in ~/Apps or ~/Apps/.old)
+# Environment: APPS_DIR (default ~/Apps)
+set -eu
+
+APPS_DIR="${APPS_DIR:-${HOME}/Apps}"
+BUILDS="${XDG_DATA_HOME:-${HOME}/.local/share}/hx-tokei/builds"
+LINK="${APPS_DIR}/HX-Tokei.AppImage"
+
+die() { echo "hx-tokeid-launch: $*" >&2; exit 1; }
+
+if [ "${1:-}" = --prune ]; then
+    [ -d "${BUILDS}" ] || exit 0
+    for d in "${BUILDS}"/*/; do
+        [ -d "${d}" ] || continue
+        n="$(basename "${d}")"
+        [ -f "${APPS_DIR}/${n}.AppImage" ] || [ -f "${APPS_DIR}/.old/${n}.AppImage" ] || rm -rf -- "${d}"
+    done
+    exit 0
+fi
+
+img="$(readlink -f -- "${LINK}" 2>/dev/null || true)"
+[ -n "${img}" ] && [ -f "${img}" ] || die "${LINK} is missing (packaging/install-appimage.sh installs it)"
+stamp="$(stat -c '%i %s %Y' -- "${img}")"
+dir="${BUILDS}/$(basename "${img}" .AppImage)"
+if [ "$(cat "${dir}/.stamp" 2>/dev/null || true)" != "${stamp}" ]; then
+    mkdir -p "${BUILDS}"
+    tmp="$(mktemp -d "${BUILDS}/.extract.XXXXXX")"
+    trap 'rm -rf -- "${tmp}"' EXIT
+    (cd "${tmp}" && "${img}" --appimage-extract >/dev/null 2>&1) || true
+    [ -x "${tmp}/squashfs-root/AppRun" ] || die "could not extract ${img}"
+    echo "${stamp}" > "${tmp}/squashfs-root/.stamp"
+    # renamed into place: a daemon still running from an older copy keeps its unlinked files
+    rm -rf -- "${dir}.old"
+    if [ -e "${dir}" ]; then mv -- "${dir}" "${dir}.old"; fi
+    mv -- "${tmp}/squashfs-root" "${dir}"
+    rm -rf -- "${dir}.old"
+fi
+if [ "${1:-}" = --prepare ]; then
+    echo "${dir}"
+    exit 0
+fi
+APPIMAGE="${img}"
+export APPIMAGE
+exec "${dir}/AppRun" daemon "$@"

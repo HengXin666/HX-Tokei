@@ -1,4 +1,6 @@
-// SQLite span table (WAL); writes come in batches, one transaction per flush
+// SQLite span table (WAL); writes come in batches, one transaction per flush. The schema is versioned in
+// user_version and migrated by HX-UI-Qt's migrateSqlite (snapshot <db>.pre-v<N> first); a database written by a
+// newer build opens read-only.
 #pragma once
 
 #include "types.h"
@@ -17,8 +19,12 @@ public:
     Store(const Store &) = delete;
     Store &operator=(const Store &) = delete;
 
-    bool open(const QString &path, bool readOnly = false);
+    static int schemaVersion(); // user_version this build writes
+
+    bool open(const QString &path); // false when it cannot be opened or a migration step failed
     bool isOpen() const { return m_db != nullptr; }
+    bool readOnly() const { return m_readOnly; } // newer schema than this build: queries work, writes are refused
+    QString notice() const { return m_notice; }  // why it is read-only
     QString error() const { return m_error; }
 
     bool insert(const QList<Span> &spans);
@@ -29,8 +35,10 @@ public:
 
 private:
     bool exec(const char *sql);
-    bool migrate();
+    bool refuseWrite() const;
     sqlite3 *m_db = nullptr;
+    bool m_readOnly = false;
+    QString m_notice;
     mutable QString m_error;
 };
 
