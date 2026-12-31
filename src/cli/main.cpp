@@ -24,6 +24,8 @@ int main(int argc, char **argv)
         std::fprintf(stderr, "hx-tokei: %s\n", qPrintable(error));
         return 2;
     }
+    if (opt->has(QStringLiteral("self-test")))
+        return cmdSelfTest();
     const QString cmd = opt->command.isEmpty() ? QStringLiteral("today") : opt->command;
     if (cmd == QLatin1String("help") || opt->has(QStringLiteral("help"))) {
         printUsage();

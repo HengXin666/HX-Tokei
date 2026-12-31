@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
-# Builds dist/HX-Tokei-<version>-<arch>.AppImage and dist/SHA256SUMS: hx-tokeid and hx-tokei (Release) with their
-# libraries (QtCore, QtDBus, ICU, SQLite, wayland-client) deployed by linuxdeploy, packed by appimagetool. No Qt
+# Builds dist/HX-Tokei-<version>-<arch>.AppImage, dist/hx-appimage-install.sh (HX-UI-Qt's, the pinned tag),
+# dist/install-appimage.sh and dist/SHA256SUMS over all three: hx-tokeid and hx-tokei (Release) with their
+# libraries (QtCore, QtDBus, QtNetwork, ICU, SQLite, wayland-client) deployed by linuxdeploy, packed by appimagetool. No Qt
 # plugins: neither program links QtGui. AppRun picks the program (see packaging/AppRun). Also carried, under
-# usr/share/hx-tokei, for packaging/install-appimage.sh: the default rules, the KWin script, the Firefox extension and
-# the unit / native host templates. Tools are pinned and sha256-checked (same releases as HX-Hako).
+# usr/share/hx-tokei, for packaging/install-appimage.sh: the default rules, the KWin script, the Firefox extension,
+# the unit / native host templates, hx-tokeid-launch and hx-appimage-install.sh. Tools are pinned and sha256-checked
+# (same releases as HX-Hako).
 #
 # Environment:
 #   TOKEI_APPIMAGE_ARCH   x86_64 (default, the released asset) or aarch64 (local experiments only)
@@ -66,7 +68,8 @@ verify_appdir() {
     for f in usr/bin/hx-tokeid usr/bin/hx-tokei usr/lib/libQt6Core.so.6 usr/lib/libQt6DBus.so.6 \
         usr/share/hx-tokei/rules/default.json usr/share/hx-tokei/kwin/hx-tokei/metadata.json \
         usr/share/hx-tokei/kwin/hx-tokei/contents/code/main.js usr/share/hx-tokei/firefox/manifest.json \
-        usr/share/hx-tokei/packaging/hx-tokeid.service.in usr/share/hx-tokei/packaging/hx_tokei_host.json.in; do
+        usr/share/hx-tokei/packaging/hx-tokeid.service.in usr/share/hx-tokei/packaging/hx_tokei_host.json.in \
+        usr/share/hx-tokei/packaging/hx-tokeid-launch usr/share/hx-tokei/packaging/hx-appimage-install.sh; do
         if [[ ! -e "${APPDIR}/${f}" ]]; then echo "missing: ${f}" >&2; missing=1; fi
     done
     while IFS= read -r -d '' f; do
@@ -138,7 +141,9 @@ main() {
     log "appimagetool -> ${OUTPUT_NAME}"
     APPIMAGE_EXTRACT_AND_RUN=1 ARCH="${ARCH}" "${ait}" --no-appstream "${APPDIR}" "${BUILD_DIR}/${OUTPUT_NAME}"
     mv -f "${BUILD_DIR}/${OUTPUT_NAME}" "${DIST_DIR}/${OUTPUT_NAME}"
-    (cd "${DIST_DIR}" && sha256sum "${OUTPUT_NAME}" > SHA256SUMS)
+    install -m 0755 "${APPDIR}/usr/share/hx-tokei/packaging/hx-appimage-install.sh" "${DIST_DIR}/hx-appimage-install.sh"
+    install -m 0755 "${HERE}/install-appimage.sh" "${DIST_DIR}/install-appimage.sh"
+    (cd "${DIST_DIR}" && sha256sum "${OUTPUT_NAME}" hx-appimage-install.sh install-appimage.sh > SHA256SUMS)
     log "done: ${DIST_DIR}/${OUTPUT_NAME}"
     cat "${DIST_DIR}/SHA256SUMS"
 }

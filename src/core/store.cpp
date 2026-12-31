@@ -1,5 +1,7 @@
 #include "store.h"
 
+#include "update/sqlops_sqlite3.h"
+
 #include <QDir>
 #include <QFileInfo>
 #include <sqlite3.h>
@@ -8,28 +10,22 @@ namespace tokei {
 
 namespace {
 
-const char *kSchema = R"sql(
-CREATE TABLE IF NOT EXISTS spans(
-  id INTEGER PRIMARY KEY,
-  start_ms INTEGER NOT NULL,
-  end_ms INTEGER NOT NULL,
-  class TEXT NOT NULL DEFAULT '',
-  res_name TEXT NOT NULL DEFAULT '',
-  desktop TEXT NOT NULL DEFAULT '',
-  title TEXT NOT NULL DEFAULT '',
-  pid INTEGER NOT NULL DEFAULT 0,
-  exe TEXT NOT NULL DEFAULT '',
-  cmdline TEXT NOT NULL DEFAULT '',
-  fg TEXT NOT NULL DEFAULT '',
-  category TEXT NOT NULL DEFAULT '',
-  site TEXT NOT NULL DEFAULT '',
-  site_kind TEXT NOT NULL DEFAULT '',
-  site_src TEXT NOT NULL DEFAULT '',
-  private INTEGER NOT NULL DEFAULT 0);
-CREATE INDEX IF NOT EXISTS spans_start ON spans(start_ms);
-CREATE INDEX IF NOT EXISTS spans_end ON spans(end_ms);
-PRAGMA user_version = 1;
-)sql";
+// user_version migration chain (HX-UI-Qt migrateSqlite): append a step for every schema change, never edit one.
+// Databases from before the chain already carry user_version 1 and this table, so step 1 is their baseline and
+// stays IF NOT EXISTS. Dropping or renaming takes two releases (wiki/shared/upgrade-contract.md, rule 4).
+const QList<hxui::update::Migration> kChain{
+    {1,
+     {QStringLiteral("CREATE TABLE IF NOT EXISTS spans("
+                     "id INTEGER PRIMARY KEY, start_ms INTEGER NOT NULL, end_ms INTEGER NOT NULL, "
+                     "class TEXT NOT NULL DEFAULT '', res_name TEXT NOT NULL DEFAULT '', desktop TEXT NOT NULL DEFAULT '', "
+                     "title TEXT NOT NULL DEFAULT '', pid INTEGER NOT NULL DEFAULT 0, exe TEXT NOT NULL DEFAULT '', "
+                     "cmdline TEXT NOT NULL DEFAULT '', fg TEXT NOT NULL DEFAULT '', category TEXT NOT NULL DEFAULT '', "
+                     "site TEXT NOT NULL DEFAULT '', site_kind TEXT NOT NULL DEFAULT '', site_src TEXT NOT NULL DEFAULT '', "
+                     "private INTEGER NOT NULL DEFAULT 0)"),
+      QStringLiteral("CREATE INDEX IF NOT EXISTS spans_start ON spans(start_ms)"),
+      QStringLiteral("CREATE INDEX IF NOT EXISTS spans_end ON spans(end_ms)")},
+     {}},
+};
 
 const char *kColumns = "id, start_ms, end_ms, class, res_name, desktop, title, pid, exe, cmdline, fg, "
                        "category, site, site_kind, site_src, private";
@@ -76,33 +72,48 @@ bool Store::exec(const char *sql)
     return false;
 }
 
-bool Store::migrate()
-{
-    return exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=2000;") && exec(kSchema);
-}
+int Store::schemaVersion() { return int(kChain.size()); }
 
-bool Store::open(const QString &path, bool readOnly)
+bool Store::open(const QString &path)
 {
-    if (!readOnly)
-        QDir().mkpath(QFileInfo(path).absolutePath());
-    else if (!QFileInfo::exists(path)) {
-        m_error = path + QStringLiteral(": no database yet");
-        return false;
-    }
-    const int flags = readOnly ? SQLITE_OPEN_READONLY : (SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE);
-    if (sqlite3_open_v2(path.toUtf8().constData(), &m_db, flags, nullptr) != SQLITE_OK) {
+    QDir().mkpath(QFileInfo(path).absolutePath());
+    if (sqlite3_open_v2(path.toUtf8().constData(), &m_db, SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nullptr) != SQLITE_OK) {
         m_error = QString::fromUtf8(sqlite3_errmsg(m_db));
         sqlite3_close(m_db);
         m_db = nullptr;
         return false;
     }
-    if (readOnly)
-        return exec("PRAGMA busy_timeout=2000;");
-    return migrate();
+    if (!exec("PRAGMA busy_timeout=2000;"))
+        return false;
+    const auto r = hxui::update::migrateSqlite(path, hxui::update::sqlOps(m_db), kChain);
+    using Status = hxui::update::MigrationResult::Status;
+    if (r.status == Status::Failed) {
+        m_error = r.error;
+        sqlite3_close(m_db);
+        m_db = nullptr;
+        return false;
+    }
+    if (r.status == Status::Newer) {
+        // a newer build's data: read it, never write it (no WAL switch either, that writes the header)
+        m_readOnly = true;
+        m_notice = r.error;
+        return exec("PRAGMA query_only=ON;");
+    }
+    return exec("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;");
+}
+
+bool Store::refuseWrite() const
+{
+    if (!m_readOnly)
+        return false;
+    m_error = m_notice;
+    return true;
 }
 
 bool Store::insert(const QList<Span> &spans)
 {
+    if (refuseWrite())
+        return false;
     if (!m_db || spans.isEmpty())
         return m_db != nullptr;
     exec("BEGIN");
@@ -137,7 +148,7 @@ bool Store::insert(const QList<Span> &spans)
 
 bool Store::update(const QList<Span> &spans)
 {
-    if (!m_db)
+    if (!m_db || refuseWrite())
         return false;
     exec("BEGIN");
     Stmt st(m_db, "UPDATE spans SET category=?, site=?, site_kind=?, site_src=?, class=?, res_name=?, desktop=?, "
@@ -162,7 +173,7 @@ bool Store::update(const QList<Span> &spans)
 
 bool Store::remove(const QList<qint64> &ids)
 {
-    if (!m_db)
+    if (!m_db || refuseWrite())
         return false;
     Stmt st(m_db, "DELETE FROM spans WHERE id=?");
     for (qint64 id : ids) {

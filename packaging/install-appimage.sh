@@ -1,32 +1,49 @@
 #!/usr/bin/env bash
-# Installs a HX-Tokei AppImage for the current user, replacing a native install's entry points. Idempotent.
-#   ~/Apps/HX-Tokei.AppImage                         the AppImage (replaced atomically)
-#   ~/.local/bin/hx-tokei, hx_tokei_host             symlinks to it (AppRun picks the CLI / the Firefox host by name)
-#   ~/.local/share/hx-tokei/app                      the AppImage extracted; the daemon runs from here, not through FUSE:
-#                                                    stopping the unit kills the FUSE mount process with it and the
-#                                                    daemon then dies of SIGBUS on its way out
-#   KWin script hx-tokei                             kpackagetool6 install or upgrade, enabled in kwinrc; KWin is
-#                                                    reconfigured only when the script or its kwinrc switch changed
-#   ~/.config/systemd/user/hx-tokeid.service         ExecStart=<app>/AppRun daemon; daemon-reload only when the unit
-#                                                    changed, enable, restart
-#   <firefox>/native-messaging-hosts/hx_tokei_host.json    path = ~/.local/bin/hx_tokei_host; <firefox> is ~/.mozilla, or
-#                                                    $XDG_CONFIG_HOME/mozilla when Firefox keeps its profile there
-#   ~/.local/share/hx-tokei/firefox                  the extension source (sign it once, see the end of the output)
-# No desktop entry: HX-Tokei has no GUI.
-# Usage: packaging/install-appimage.sh [HX-Tokei-<ver>-x86_64.AppImage]   (default: newest HX-Tokei-*.AppImage in
-#        the current directory, then in dist/)
-# Environment: APPS_DIR (default ~/Apps), BIN_DIR (default ~/.local/bin)
+# Installs, updates and rolls back HX-Tokei from its GitHub Release (the CI artifact); nothing is built here.
+# The swap itself is HX-UI-Qt's packaging/hx-appimage-install.sh, downloaded from the same release and checked against
+# its SHA256SUMS:
+#   ~/Apps/HX-Tokei-<ver>-<arch>.AppImage          the release, after "<it> --self-test" passed (a failure changes nothing)
+#   ~/Apps/HX-Tokei.AppImage                       symlink to it, switched with one rename
+#   ~/Apps/.old/                                   the 3 builds it replaced and the swap record HX-Tokei.swap.json
+# Around it, for HX-Tokei:
+#   ~/.local/share/hx-tokei/hx-tokeid-launch       ExecStart of the unit: runs the daemon from an extracted copy of the
+#                                                  AppImage the symlink points at (builds/<file name>/), not through
+#                                                  FUSE, so switching the symlink is all a rollback needs
+#   ~/.local/share/hx-tokei/hx-appimage-install.sh the shared script of the installed release (rollback, status)
+#   ~/.local/bin/hx-tokei, hx_tokei_host           symlinks to ~/Apps/HX-Tokei.AppImage (AppRun picks by name)
+#   KWin script hx-tokei                           kpackagetool6 install or upgrade, enabled in kwinrc; KWin is
+#                                                  reconfigured only when the script or its kwinrc switch changed
+#   ~/.config/systemd/user/hx-tokeid.service       daemon-reload only when the unit changed
+#   <firefox>/native-messaging-hosts/hx_tokei_host.json    <firefox> is ~/.mozilla, or $XDG_CONFIG_HOME/mozilla when
+#                                                  Firefox keeps its profile there; extension source in
+#                                                  ~/.local/share/hx-tokei/firefox
+# After a swap hx-tokeid is restarted and has --timeout seconds (default 60) to confirm it (it does once it serves
+# org.hx.Tokei1); otherwise the previous build is put back and restarted. The daemon also rolls itself back when a
+# new build starts twice without confirming. ~/.local/share/hx-tokei/tokei.db is never touched here.
+# Usage:
+#   install-appimage.sh [install] [--tag vX.Y.Z | --base URL] [--force] [--timeout S]
+#   install-appimage.sh rollback          back to the build before the last swap (and restart hx-tokeid)
+#   install-appimage.sh status
+#   --base: a directory holding the release's files (SHA256SUMS, the AppImage, hx-appimage-install.sh), file:// works,
+#   e.g. an unpacked CI artifact; default the latest release of HengXin666/HX-Tokei
+# Environment: APPS_DIR (default ~/Apps), BIN_DIR (default ~/.local/bin), HX_SYSTEMCTL (default systemctl)
 set -euo pipefail
 
-HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
-ROOT="$(cd -- "${HERE}/.." && pwd)"
+REPO=HengXin666/HX-Tokei
+APP=HX-Tokei
+UNIT=hx-tokeid.service
 APPS_DIR="${APPS_DIR:-${HOME}/Apps}"
 BIN_DIR="${BIN_DIR:-${HOME}/.local/bin}"
-DEST="${APPS_DIR}/HX-Tokei.AppImage"
+SYSTEMCTL="${HX_SYSTEMCTL:-systemctl}"
 DATA_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-${HOME}/.config}"
-APP_DIR="${DATA_HOME}/hx-tokei/app"
-UNIT_DEST="${CONFIG_HOME}/systemd/user/hx-tokeid.service"
+LINK="${APPS_DIR}/${APP}.AppImage"
+REC="${APPS_DIR}/.old/${APP}.swap.json"
+OWN="${DATA_HOME}/hx-tokei"
+LAUNCH="${OWN}/hx-tokeid-launch"
+SHARED="${OWN}/hx-appimage-install.sh"
+LEGACY_APP_DIR="${OWN}/app"
+UNIT_DEST="${CONFIG_HOME}/systemd/user/${UNIT}"
 KWIN_DEST="${DATA_HOME}/kwin/scripts/hx-tokei"
 # a bare ~/.mozilla switches an XDG Firefox back to the legacy profile root, so never create it there
 if [[ -d "${HOME}/.mozilla" || ! -d "${CONFIG_HOME}/mozilla" ]]; then
@@ -34,50 +51,89 @@ if [[ -d "${HOME}/.mozilla" || ! -d "${CONFIG_HOME}/mozilla" ]]; then
 else
     HOST_DEST="${CONFIG_HOME}/mozilla/native-messaging-hosts/hx_tokei_host.json"
 fi
-EXT_DEST="${DATA_HOME}/hx-tokei/firefox"
+EXT_DEST="${OWN}/firefox"
 
 log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 warn() { echo "warning: $*" >&2; }
 die() { echo "error: $*" >&2; exit 1; }
 have() { command -v "$1" >/dev/null 2>&1; }
+rec_get() { [[ -f "${REC}" ]] && sed -n "s/^ *\"$1\": \"\\(.*\\)\",\\{0,1\\}\$/\\1/p" "${REC}" | head -n1 || true; }
+systemd_ok() { "${SYSTEMCTL}" --user show-environment >/dev/null 2>&1; }
+shared() { APPS_DIR="${APPS_DIR}" HX_SYSTEMCTL="${SYSTEMCTL}" bash "$@"; }
 
-newest() {
-    local f best=""
-    for f in "$@"; do [[ -f "${f}" && ( -z "${best}" || "${f}" -nt "${best}" ) ]] && best="${f}"; done
-    printf '%s' "${best}"
+cmd=install
+case "${1:-}" in install | rollback | status) cmd="$1"; shift ;; esac
+TAG="" BASE="" FORCE="" TIMEOUT=60
+while (($#)); do
+    case "$1" in
+        --tag) TAG="${2:?}"; shift ;;
+        --base) BASE="${2:?}"; shift ;;
+        --force) FORCE=--force ;;
+        --timeout) TIMEOUT="${2:?}"; shift ;;
+        *) die "unknown argument $1 (see the header of $0)" ;;
+    esac
+    shift
+done
+
+case "${cmd}" in
+    rollback)
+        [[ -f "${SHARED}" ]] || die "no ${SHARED}: nothing was installed by this script yet"
+        unit=()
+        systemd_ok && unit=(--unit "${UNIT}")
+        shared "${SHARED}" rollback --app "${APP}" "${unit[@]}"
+        exit 0 ;;
+    status)
+        [[ -f "${SHARED}" ]] || die "no ${SHARED}: nothing was installed by this script yet"
+        shared "${SHARED}" status --app "${APP}"
+        exit 0 ;;
+esac
+
+for c in curl sha256sum; do have "${c}" || die "${c} not found"; done
+if [[ -z "${BASE}" ]]; then
+    if [[ -z "${TAG}" ]]; then
+        TAG="$(curl -fsSL --retry 3 -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest")" ||
+            die "no release in ${REPO}"
+        [[ "${TAG}" == */releases/tag/* ]] || die "${REPO} has no latest release"
+        TAG="${TAG##*/releases/tag/}"
+    fi
+    BASE="https://github.com/${REPO}/releases/download/${TAG}"
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf -- "${tmp}"' EXIT
+log "hx-appimage-install.sh from ${BASE}"
+curl -fsSL --retry 3 -o "${tmp}/SHA256SUMS" "${BASE}/SHA256SUMS" || die "no SHA256SUMS at ${BASE}"
+curl -fsSL --retry 3 -o "${tmp}/hx-appimage-install.sh" "${BASE}/hx-appimage-install.sh" ||
+    die "no hx-appimage-install.sh at ${BASE} (releases before 0.2.0 do not carry it)"
+grep -E ' \*?hx-appimage-install\.sh$' "${tmp}/SHA256SUMS" > "${tmp}/expected" || die "SHA256SUMS does not list hx-appimage-install.sh"
+(cd "${tmp}" && sha256sum -c --quiet expected) || die "hx-appimage-install.sh does not match SHA256SUMS; nothing changed"
+
+# the self test runs the new AppImage; without FUSE it has to extract itself
+have fusermount3 || have fusermount || export APPIMAGE_EXTRACT_AND_RUN=1
+shared "${tmp}/hx-appimage-install.sh" install --app "${APP}" --base "${BASE}" --self-test ${FORCE}
+img="$(readlink -f -- "${LINK}")"
+swapped=""
+[[ "$(rec_get state)" == pending && "$(readlink -f -- "$(rec_get installed)")" == "${img}" ]] && swapped=1
+mkdir -p "${OWN}"
+install -m 0755 "${tmp}/hx-appimage-install.sh" "${SHARED}.new" && mv -f -- "${SHARED}.new" "${SHARED}"
+
+# roll back what is already switched when anything below fails before the daemon confirmed
+undo() {
+    [[ -n "${swapped}" ]] || return 0
+    warn "putting the previous build back"
+    shared "${SHARED}" rollback --app "${APP}" || true
 }
+trap 'rc=$?; ((rc == 0)) || undo; rm -rf -- "${tmp}"' EXIT
 
-src="${1:-}"
-if [[ -z "${src}" ]]; then
-    src="$(newest ./HX-Tokei-*.AppImage)"
-    [[ -n "${src}" ]] || src="$(newest "${ROOT}"/dist/HX-Tokei-*.AppImage)"
-    [[ -n "${src}" ]] || die "no HX-Tokei-*.AppImage here or in dist/; pass its path"
-fi
-[[ -f "${src}" ]] || die "${src}: no such file"
-[[ "$(od -An -c -j8 -N3 "${src}" | tr -d ' ')" == 'AI002' ]] || die "${src} is not a type 2 AppImage"
-src="$(readlink -f "${src}")"
-
-log "AppImage -> ${DEST}"
-mkdir -p "${APPS_DIR}"
-if [[ "${src}" != "$(readlink -f "${DEST}" 2>/dev/null || true)" ]]; then
-    install -m 0755 "${src}" "${DEST}.new"
-    mv -f "${DEST}.new" "${DEST}"
-fi
-chmod 0755 "${DEST}"
-
-log "extract -> ${APP_DIR}"
-# next to APP_DIR so the swap below is a rename; a running daemon keeps its unlinked files
-mkdir -p "${APP_DIR%/*}"
-tmp="$(mktemp -d "${APP_DIR%/*}/.extract.XXXXXX")"
-trap 'rm -rf "${tmp}"' EXIT
-(cd "${tmp}" && "${DEST}" --appimage-extract >/dev/null 2>&1) || true
-[[ -x "${tmp}/squashfs-root/AppRun" ]] || die "could not extract ${DEST}"
-rm -rf "${APP_DIR}.old"
-[[ ! -e "${APP_DIR}" ]] || mv "${APP_DIR}" "${APP_DIR}.old"
-mv "${tmp}/squashfs-root" "${APP_DIR}"
-rm -rf "${APP_DIR}.old"
-share="${APP_DIR}/usr/share/hx-tokei"
-[[ -f "${share}/kwin/hx-tokei/metadata.json" ]] || die "no usr/share/hx-tokei in ${DEST}"
+log "launcher -> ${LAUNCH}"
+(cd "${tmp}" && "${img}" --appimage-extract 'usr/share/hx-tokei/packaging/hx-tokeid-launch' >/dev/null 2>&1) || true
+[[ -f "${tmp}/squashfs-root/usr/share/hx-tokei/packaging/hx-tokeid-launch" ]] || die "no hx-tokeid-launch in ${img}"
+install -m 0755 "${tmp}/squashfs-root/usr/share/hx-tokei/packaging/hx-tokeid-launch" "${LAUNCH}.new"
+mv -f -- "${LAUNCH}.new" "${LAUNCH}"
+build="$(APPS_DIR="${APPS_DIR}" "${LAUNCH}" --prepare)"
+share="${build}/usr/share/hx-tokei"
+[[ -f "${share}/kwin/hx-tokei/metadata.json" ]] || die "no usr/share/hx-tokei in ${img}"
+echo "${build}"
 
 log "CLI and Firefox host symlinks in ${BIN_DIR}"
 mkdir -p "${BIN_DIR}"
@@ -85,11 +141,8 @@ for name in hx-tokei hx_tokei_host; do
     if [[ -e "${BIN_DIR}/${name}" && ! -L "${BIN_DIR}/${name}" ]]; then
         warn "replacing the native ${BIN_DIR}/${name} with a symlink to the AppImage"
     fi
-    ln -sfn "${DEST}" "${BIN_DIR}/${name}"
+    ln -sfn "${LINK}" "${BIN_DIR}/${name}"
 done
-if [[ -e "${BIN_DIR}/hx-tokeid" && ! -L "${BIN_DIR}/hx-tokeid" ]]; then
-    warn "a native ${BIN_DIR}/hx-tokeid is still installed; the unit no longer uses it (remove it when happy)"
-fi
 
 log "KWin script hx-tokei"
 if have kpackagetool6; then
@@ -120,9 +173,8 @@ fi
 
 log "user unit -> ${UNIT_DEST}"
 mkdir -p "$(dirname -- "${UNIT_DEST}")"
-awk -v exec="ExecStart=${APP_DIR}/AppRun daemon" '/^ExecStart=/ { print exec; next } { print }' \
-    "${share}/packaging/hx-tokeid.service.in" > "${UNIT_DEST}.new"
-grep -qxF "ExecStart=${APP_DIR}/AppRun daemon" "${UNIT_DEST}.new" || die "could not set ExecStart"
+sed -e "s|@LAUNCH@|${LAUNCH}|" -e "s|@APPS_DIR@|${APPS_DIR}|" "${share}/packaging/hx-tokeid.service.in" > "${UNIT_DEST}.new"
+grep -qxF "ExecStart=${LAUNCH}" "${UNIT_DEST}.new" || die "could not set ExecStart"
 unit_changed=""
 if cmp -s "${UNIT_DEST}.new" "${UNIT_DEST}"; then
     rm -f "${UNIT_DEST}.new"
@@ -142,21 +194,48 @@ mkdir -p "${EXT_DEST}"
 cp -f "${share}/firefox/"* "${EXT_DEST}/"
 xpi=""
 if have zip && [[ -x "${EXT_DEST}/build-xpi.sh" ]]; then
-    xpi="$("${EXT_DEST}/build-xpi.sh" "${DATA_HOME}/hx-tokei/hx-tokei.xpi")"
+    xpi="$("${EXT_DEST}/build-xpi.sh" "${OWN}/hx-tokei.xpi")"
 fi
 
-if systemctl --user show-environment >/dev/null 2>&1; then
-    log "systemctl --user: ${unit_changed:+daemon-reload, }enable, restart hx-tokeid"
-    # enable/reenable reload the manager on their own unless told not to
-    [[ -z "${unit_changed}" ]] || systemctl --user daemon-reload
-    systemctl --user is-enabled -q hx-tokeid.service || systemctl --user enable --no-reload hx-tokeid.service
-    systemctl --user restart hx-tokeid.service || warn "restart failed: systemctl --user status hx-tokeid"
+if systemd_ok; then
+    [[ -z "${unit_changed}" ]] || "${SYSTEMCTL}" --user daemon-reload
+    "${SYSTEMCTL}" --user is-enabled -q "${UNIT}" || "${SYSTEMCTL}" --user enable --no-reload "${UNIT}"
+    if [[ -n "${swapped}${unit_changed}" ]] || ! "${SYSTEMCTL}" --user is-active -q "${UNIT}"; then
+        log "restart ${UNIT}${swapped:+, waiting up to ${TIMEOUT}s for it to confirm $(rec_get to)}"
+        ok="" steady=0
+        if "${SYSTEMCTL}" --user restart "${UNIT}"; then
+            for ((i = 0; i < TIMEOUT; i++)); do
+                sleep 1
+                st="$("${SYSTEMCTL}" --user is-active "${UNIT}" 2>/dev/null || true)"
+                [[ "${st}" == failed ]] && break
+                if [[ "${st}" == active ]]; then steady=$((steady + 1)); else steady=0; fi
+                if [[ -n "${swapped}" ]]; then
+                    [[ "$(rec_get state)" == confirmed && "${st}" == active ]] && { ok=1; break; }
+                elif ((steady >= 5)); then ok=1; break; fi
+            done
+        fi
+        if [[ -z "${ok}" ]]; then
+            if [[ -n "${swapped}" && -n "$(rec_get previous)" ]]; then
+                swapped=""
+                shared "${SHARED}" rollback --app "${APP}" --unit "${UNIT}" || true
+                die "${UNIT} did not confirm $(rec_get to); the previous build is back (journalctl --user -u ${UNIT})"
+            fi
+            die "${UNIT} is not running (journalctl --user -u ${UNIT})"
+        fi
+        swapped=""
+        echo "${UNIT} is up"
+    fi
 else
-    warn "no systemd user manager reachable: run 'systemctl --user daemon-reload && systemctl --user enable --now hx-tokeid' in the session"
+    swapped=""
+    warn "no systemd user manager reachable: run 'systemctl --user daemon-reload && systemctl --user enable --now ${UNIT}' in the session"
 fi
+
+# builds/ copies of AppImages no longer kept, and the single extracted copy of releases before 0.2.0
+APPS_DIR="${APPS_DIR}" "${LAUNCH}" --prune
+rm -rf -- "${LEGACY_APP_DIR}"
 
 cat <<EOF
-installed ${DEST}. next:
+installed $(basename "${img}"). back to the previous build: $0 rollback
   hx-tokei doctor        (${BIN_DIR} must be on PATH)
   Firefox extension (source in ${EXT_DEST}${xpi:+, unsigned xpi ${xpi}}): release Firefox refuses unsigned add-ons.
     sign it once as an unlisted add-on: web-ext sign --channel unlisted --source-dir ${EXT_DEST}

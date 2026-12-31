@@ -27,7 +27,11 @@ Engine::~Engine()
 
 bool Engine::openStore(const QString &dbPath)
 {
-    return m_store.open(dbPath);
+    if (!m_store.open(dbPath))
+        return false;
+    if (m_store.readOnly())
+        qWarning("hx-tokeid: %s; nothing is recorded until a build that knows this schema runs", qPrintable(m_store.notice()));
+    return true;
 }
 
 void Engine::reloadRules()
@@ -121,7 +125,8 @@ void Engine::sink(const Span &span)
 void Engine::flush()
 {
     m_flushTimer.stop();
-    if (m_pending.isEmpty() || !m_store.isOpen())
+    // read-only (a newer build's database): spans stay in memory, shown by today() until exit, never written
+    if (m_pending.isEmpty() || !m_store.isOpen() || m_store.readOnly())
         return;
     if (m_store.insert(m_pending)) {
         m_written += m_pending.size();

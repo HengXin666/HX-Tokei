@@ -5,7 +5,7 @@
 <p align="center">
   <a href="https://github.com/HengXin666/HX-Tokei/actions/workflows/appimage.yml"><img alt="appimage" src="https://img.shields.io/github/actions/workflow/status/HengXin666/HX-Tokei/appimage.yml?branch=main&style=flat-square&label=AppImage&color=f5b942"></a>
   <img alt="KDE Plasma 6 Wayland" src="https://img.shields.io/badge/KDE%20Plasma-6%20Wayland-1d99f3?style=flat-square&logo=kde&logoColor=white">
-  <img alt="C++20 / Qt 6.5+" src="https://img.shields.io/badge/C%2B%2B20-Qt%206.5%2B-41cd52?style=flat-square&logo=qt&logoColor=white">
+  <img alt="C++20 / Qt 6.8+" src="https://img.shields.io/badge/C%2B%2B20-Qt%206.8%2B-41cd52?style=flat-square&logo=qt&logoColor=white">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-%E5%8D%95%E6%96%87%E4%BB%B6-58c4ff?style=flat-square&logo=sqlite&logoColor=white">
   <img alt="零轮询" src="https://img.shields.io/badge/%E8%BD%AE%E8%AF%A2-0%20%E6%AC%A1-ff88ff?style=flat-square">
   <a href="LICENSE"><img alt="license MIT" src="https://img.shields.io/badge/license-MIT-f5b942?style=flat-square"></a>
@@ -49,41 +49,28 @@ ext-idle-notify-v1 / ScreenSaver / logind ─▶ 空闲 锁屏 休眠 ─┤
 
 ## 快速开始
 
-### AppImage (推荐)
+### AppImage
 
-CI 的 `appimage` 工作流每次合入都会产出 `HX-Tokei-<版本>-x86_64.AppImage` (Actions 页面的产物; 打 `v*` 标签时还会发 Release).
-
-```sh
-packaging/install-appimage.sh HX-Tokei-0.1.0-x86_64.AppImage   # 装到 ~/Apps, 链接 hx-tokei, 装 KWin 脚本和用户服务
-hx-tokei doctor                                               # 逐项检查 KWin 脚本, 守护进程, 扩展宿主, WakaTime
-```
-
-### 从源码
-
-依赖: Qt 6.5+ (Core, DBus), SQLite3, wayland-client 与 wayland-scanner (空闲检测), CMake 3.21+, Ninja.
+CI 的 `appimage` 工作流产出 `HX-Tokei-<版本>-x86_64.AppImage`, 连同 `hx-appimage-install.sh` (HX-UI-Qt 的共享换版脚本), `install-appimage.sh` 和覆盖三者的 `SHA256SUMS` (每次合入是 Actions 产物; 打 `v*` 标签时发 Release). 安装只下载, 校验, 切换, 本机不编译:
 
 ```sh
-# Arch
-sudo pacman -S qt6-base sqlite wayland cmake ninja
-# Debian/Ubuntu
-sudo apt install qt6-base-dev libsqlite3-dev libwayland-dev wayland-protocols cmake ninja-build
-
-packaging/install.sh          # 默认装到 ~/.local, PREFIX=... 可改
-hx-tokei doctor
+packaging/install-appimage.sh                          # 最新 Release: 自检, 换版, 装 KWin 脚本和用户服务, 重启并等新版确认
+packaging/install-appimage.sh --base file:///path/to/artifact   # 解压后的 Actions 产物 (或 --tag v0.2.0)
+packaging/install-appimage.sh rollback                 # 回到上一版并重启 hx-tokeid
+hx-tokei doctor                                        # 逐项检查 KWin 脚本, 守护进程, 扩展宿主, WakaTime, 数据库
 ```
 
-没有 Wayland 头文件时 `-DHX_TOKEI_WAYLAND=OFF`, 空闲检测退化为只看锁屏.
+新版 60 秒内没确认 (拿到 `org.hx.Tokei1`) 就自动换回上一版; 装在哪, 留几份, 数据库怎么迁移见 [docs/UPGRADE.md](docs/UPGRADE.md).
 
-<details>
-<summary><code>install.sh</code> 做的事 (可照着手动做)</summary>
+### 从源码 (开发)
 
-1. `cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=~/.local -DHX_TOKEI_TESTS=OFF && cmake --build build && cmake --install build`
-2. `ln -sf ~/.local/bin/hx-tokei ~/.local/bin/hx_tokei_host` (Firefox 按这个名字启动宿主)
-3. KWin 脚本: `kpackagetool6 --type KWin/Script -i kwin/hx-tokei`, 在 kwinrc 启用 `hx-tokeiEnabled`, `qdbus6 org.kde.KWin /KWin reconfigure`
-4. 用户服务: `packaging/hx-tokeid.service.in` 替换 `@BINDIR@` 后放到 `~/.config/systemd/user/hx-tokeid.service`, `systemctl --user enable --now hx-tokeid`
-5. Firefox 宿主清单: `packaging/hx_tokei_host.json.in` 替换 `@HOST_PATH@` 后放到 `~/.mozilla/native-messaging-hosts/hx_tokei_host.json`; Firefox 把配置放在 `~/.config/mozilla` (没有 `~/.mozilla`) 时放 `~/.config/mozilla/native-messaging-hosts/`, 不能新建 `~/.mozilla` (Firefox 见到它就改用旧配置目录); 这个位置 Firefox 164 起才读, 之前的版本要 `sudo` 放到 `/usr/lib/mozilla/native-messaging-hosts/`
+依赖: Qt 6.8+ (Core, DBus, Network), SQLite3, wayland-client 与 wayland-scanner (空闲检测), CMake 3.21+, Ninja; 配置时 FetchContent 取 HX-UI-Qt (只编 `HxUpdateCore`).
 
-</details>
+```sh
+cmake -S . -B build -G Ninja && cmake --build build && ctest --test-dir build
+```
+
+没有 Wayland 头文件时 `-DHX_TOKEI_WAYLAND=OFF`, 空闲检测退化为只看锁屏. 日常使用装 CI 产物, 不要在本机编译安装.
 
 ### Firefox 扩展
 
@@ -98,10 +85,11 @@ hx-tokei doctor
 systemctl --user disable --now hx-tokeid
 rm -f ~/.config/systemd/user/hx-tokeid.service ~/.mozilla/native-messaging-hosts/hx_tokei_host.json ~/.config/mozilla/native-messaging-hosts/hx_tokei_host.json
 kpackagetool6 --type KWin/Script -r hx-tokei
-rm ~/.local/bin/hx-tokei ~/.local/bin/hx-tokeid ~/.local/bin/hx_tokei_host
+rm -f ~/.local/bin/hx-tokei ~/.local/bin/hx_tokei_host ~/Apps/HX-Tokei.AppImage ~/Apps/HX-Tokei-*.AppImage ~/Apps/.old/HX-Tokei*
+rm -rf ~/.local/share/hx-tokei/builds ~/.local/share/hx-tokei/hx-tokeid-launch ~/.local/share/hx-tokei/hx-appimage-install.sh
 ```
 
-数据在 `~/.local/share/hx-tokei/`, 配置在 `~/.config/hx-tokei/`, 按需删除.
+数据 (`tokei.db` 和迁移前快照 `tokei.db.pre-v*`) 在 `~/.local/share/hx-tokei/`, 配置在 `~/.config/hx-tokei/`, 按需删除.
 
 </details>
 
@@ -203,7 +191,7 @@ build/src/daemon/hx-tokeid --simulate fixtures/demo.jsonl --db /tmp/demo.db --co
 | `browser/firefox` | 上报当前站点的扩展 |
 | `rules/default.json` | 内置分类规则与站点表 |
 | `packaging/` | 安装脚本, 用户服务, AppImage 打包 |
-| `tests/` | 9 组单元测试与回放端到端 |
+| `tests/` | 10 组单元测试, 回放端到端, 安装脚本 (假 AppImage + 假 systemctl) |
 | `docs/assets/` | README 卡片: `showcase.json` 是它们的来源 |
 
 ## 参与贡献

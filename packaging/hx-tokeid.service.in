@@ -6,7 +6,10 @@ After=graphical-session.target
 [Service]
 Type=dbus
 BusName=org.hx.Tokei1
-ExecStart=@BINDIR@/hx-tokeid
+# packaging/install-appimage.sh fills these in; the launcher runs the build ~/Apps/HX-Tokei.AppImage points at, and
+# exit 75 is the daemon having rolled itself back: Restart= then starts the previous build
+Environment=APPS_DIR=@APPS_DIR@
+ExecStart=@LAUNCH@
 Restart=on-failure
 RestartSec=5
 Nice=10

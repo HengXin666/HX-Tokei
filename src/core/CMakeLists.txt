@@ -16,7 +16,7 @@ add_library(tokeicore STATIC
   native_frame.cpp native_frame.h
 )
 target_include_directories(tokeicore PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(tokeicore PUBLIC Qt6::Core SQLite::SQLite3)
+target_link_libraries(tokeicore PUBLIC Qt6::Core SQLite::SQLite3 HxUi::UpdateCore)
 target_compile_definitions(tokeicore PUBLIC
   HX_TOKEI_VERSION="${PROJECT_VERSION}"
   HX_TOKEI_RULES_DIR="${CMAKE_INSTALL_FULL_DATADIR}/hx-tokei/rules"

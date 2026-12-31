@@ -23,7 +23,7 @@ static QString home(const QString &rel) { return QDir::homePath() + QLatin1Char(
 static void checkKwin()
 {
     const bool installed = QFileInfo::exists(home(QStringLiteral(".local/share/kwin/scripts/hx-tokei/metadata.json")));
-    line(installed, QStringLiteral("kwin script"), installed ? QStringLiteral("installed") : QStringLiteral("missing, run install.sh"));
+    line(installed, QStringLiteral("kwin script"), installed ? QStringLiteral("installed") : QStringLiteral("missing, run packaging/install-appimage.sh"));
     QFile rc(home(QStringLiteral(".config/kwinrc")));
     bool enabled = false;
     if (rc.open(QIODevice::ReadOnly))
@@ -92,8 +92,11 @@ int cmdDoctor(const Context &c)
     line(true, QStringLiteral("privacy"), QFileInfo::exists(c.paths.privacy()) ? c.paths.privacy() : QStringLiteral("no privacy.json (nothing hidden)"));
     if (QFileInfo::exists(c.dbPath)) {
         Store store;
-        const bool ok = store.open(c.dbPath);
-        line(ok, QStringLiteral("database"), ok ? QStringLiteral("%1, %2 spans").arg(c.dbPath).arg(store.count()) : store.error());
+        const bool ok = store.open(c.dbPath) && !store.readOnly();
+        line(ok, QStringLiteral("database"),
+             !store.isOpen() ? store.error()
+                             : QStringLiteral("%1, %2 spans%3").arg(c.dbPath).arg(store.count())
+                                   .arg(store.readOnly() ? QStringLiteral("; ") + store.notice() : QString()));
     } else {
         line(false, QStringLiteral("database"), c.dbPath + QStringLiteral(" not created yet"));
     }
