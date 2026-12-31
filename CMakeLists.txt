@@ -16,7 +16,7 @@ include(GNUInstallDirs)
 include(FetchContent)
 set(HXUI_UPDATE_CORE_ONLY ON CACHE BOOL "HX-Tokei links only HxUi::UpdateCore (no Qt Quick)" FORCE)
 # HX-UI-Qt v0.21.0 sets the Qt Qml policy QTP0001 even when built core-only, and qt_policy() refuses a policy no found
-# module declared. Nothing core-only uses it (it only affects qt_add_qml_module); drop once HX-UI-Qt guards it.
+# module declared. Nothing core-only uses it (it only affects qt_add_qml_module); drop once HX-UI-Qt#50 is released.
 set(QT_KNOWN_POLICY_QTP0001 TRUE)
 FetchContent_Declare(HxUiQt
   GIT_REPOSITORY https://github.com/HengXin666/HX-UI-Qt.git
