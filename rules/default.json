@@ -14,7 +14,7 @@
     {"category": "编码", "class": "@terminals", "cmd": "^(nvim|vim|vi|hx|helix|emacs|nano|micro|kak|git|lazygit|tig|make|cmake|ninja|ctest|cargo|rustc|go|gcc|g\\+\\+|clang\\+?\\+?|gdb|lldb|npm|pnpm|yarn|bun|deno|node|python3?|ipython|uv|pytest|docker|podman|kubectl|ssh)\\n"},
     {"category": "系统", "class": "@terminals", "cmd": "^(btop|htop|top|nvtop|journalctl|systemctl|pacman|yay|paru|sudo|nmtui|bluetoothctl|watch|dmesg)\\n"},
     {"category": "聊天", "class": "^(wechat|weixin|wechatappex|com\\.tencent\\.wechat.*|qq|linuxqq|com\\.qq\\.qq|org\\.telegram\\.desktop|telegramdesktop|telegram-desktop|discord|vesktop|slack|wemeetapp|feishu|bytedance-feishu|lark|dingtalk|com\\.alibabainc\\.dingtalk|element|signal|org\\.kde\\.(kmail2|kmail|neochat|tokodon)|thunderbird|betterbird)$"},
-    {"category": "视频", "class": "^(mpv|vlc|hx-miru|miru|io\\.github\\.celluloid_player\\.celluloid|celluloid|org\\.kde\\.(haruna|dragonplayer|kdenlive)|haruna|smplayer|com\\.obsproject\\.studio|obs|kdenlive|bilibili|io\\.github\\.msojocs\\.bilibili)$"},
+    {"category": "视频", "class": "^(mpv|vlc|hx-mitemite|mitemite|hx-miru|miru|io\\.github\\.celluloid_player\\.celluloid|celluloid|org\\.kde\\.(haruna|dragonplayer|kdenlive)|haruna|smplayer|com\\.obsproject\\.studio|obs|kdenlive|bilibili|io\\.github\\.msojocs\\.bilibili)$"},
     {"category": "视频", "class": "@browsers", "title": "YouTube|爱奇艺|优酷|腾讯视频|Netflix|AcFun|抖音|Twitch"},
     {"category": "音乐", "class": "^(hxloli[-_ ]?studio|spotify|com\\.spotify\\.client|org\\.kde\\.elisa|elisa|strawberry|netease-cloud-music|yesplaymusic|feishin|qqmusic|io\\.bassi\\.amberol|audacious|lx-music-desktop|splayer|com\\.github\\.neithern\\.g4music)$"},
     {"category": "音乐", "class": "@browsers", "title": "网易云音乐|QQ音乐|Spotify|SoundCloud"},
