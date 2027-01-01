@@ -56,6 +56,8 @@ private slots:
         row("qq", QStringLiteral("QQ"), QStringLiteral("QQ"), {}, {}, "聊天");
         row("telegram", QStringLiteral("org.telegram.desktop"), QStringLiteral("Telegram (3)"), {}, {}, "聊天");
         row("mpv", QStringLiteral("mpv"), QStringLiteral("[Nekomoe] Frieren - 28.mkv - mpv"), {}, {}, "视频");
+        row("mitemite", QStringLiteral("hx-mitemite"), QStringLiteral("[Nekomoe] Frieren - 28.mkv - HX-MiteMite"), {}, {}, "视频");
+        row("miru legacy", QStringLiteral("hx-miru"), QStringLiteral("HX-Miru"), {}, {}, "视频");
         row("studio", QStringLiteral("HXLoLi-Studio"), QStringLiteral("HXLoLi Studio"), {}, {}, "音乐");
         row("steam", QStringLiteral("steam"), QStringLiteral("Steam"), {}, {}, "游戏");
         row("writer", QStringLiteral("libreoffice-writer"), QStringLiteral("周报.docx - LibreOffice Writer"), {}, {}, "文档");
